@@ -126,3 +126,17 @@ def test_redirect_at_next_hook(agent, ask, name):
         assert output["hookEventName"] == name
         assert body["message"] in output["additionalContext"]
     assert record({**event, "hook_event_name": "Stop", "stop_hook_active": True}) is None
+
+
+def test_old_open_session_stays_visible(agent):
+    from midnight_agents import store
+    from midnight_agents.server import list_sessions
+
+    with store.connect() as db:
+        db.executemany("""INSERT INTO sessions
+                          SELECT ?, root, NULL, NULL, started_at, started_at + ?, start_tree, head_tree
+                          FROM sessions WHERE id = ?""",
+                       [(f"closed-{i}", i, agent.session) for i in range(1, 102)])
+    sessions = list_sessions()
+    assert len(sessions) == 101
+    assert sessions[-1]["id"] == agent.session

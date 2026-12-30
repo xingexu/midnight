@@ -34,7 +34,9 @@ def list_sessions() -> list[dict]:
               COALESCE(ended_at, (SELECT MAX(COALESCE(ended_at, started_at)) FROM steps
                                   WHERE session_id = s.id), started_at) AS activity,
               (SELECT status FROM redirects WHERE session_id = s.id) AS redirect
-            FROM sessions s ORDER BY activity DESC LIMIT 100""").fetchall()
+            FROM sessions s WHERE ended_at IS NULL OR id IN (
+              SELECT id FROM sessions WHERE ended_at IS NOT NULL ORDER BY ended_at DESC LIMIT 100
+            ) ORDER BY activity DESC""").fetchall()
     return [{**dict(r), "project": Path(r["root"]).name} for r in rows]
 
 
