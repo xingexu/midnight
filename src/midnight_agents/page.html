@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Midnight</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f2ee;--panel:#fff;--ink:#1c1b19;--soft:#6b6861;--line:#dcd9d1;--orange:#d9480f;--on:#fff;
+--good:#2b7a4b;--bad:#c02626;--goodbg:#e4f3e9;--badbg:#fbe6e4;--you:#8a6100;--idle:#b7b2a6;--pick:#fdeee6;
+--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media(prefers-color-scheme:dark){:root{--bg:#151412;--panel:#1e1d1a;--ink:#edeae3;--soft:#a19d93;--line:#35332e;--orange:#ff7a3d;--on:#1a0d06;
+--good:#62c58a;--bad:#ff7b72;--goodbg:#16301f;--badbg:#3b1b1a;--you:#e3b341;--idle:#5d594f;--pick:#33221a}}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif;display:flex;flex-direction:column}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 12px;cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--soft)}
+button.main{background:var(--orange);border-color:var(--orange);color:var(--on);font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+input[type=text],select{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 10px;min-width:0}
+header{display:flex;gap:14px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{font-size:15px;margin:0;display:flex;gap:8px;align-items:center}
+h1 i{width:16px;height:16px;border-radius:50%;box-shadow:inset -5px -2px 0 0 var(--orange)}
+#slogan{color:var(--soft)}
+#session{flex:1 1 260px;max-width:560px}
+#totals{color:var(--soft);margin-left:auto;font-variant-numeric:tabular-nums}
+#finder{display:flex;gap:8px;align-items:center;padding:14px 20px 0;flex-wrap:wrap}
+#finder input{flex:1 1 220px;max-width:420px;font-family:var(--mono);font-size:13px}
+#finder label{font-weight:600}
+#verdict{padding:10px 20px 0;min-height:32px;overflow-wrap:anywhere}
+#verdict b{color:var(--bad)}
+#deck{padding:8px 20px 12px;border-bottom:1px solid var(--line)}
+#bars{display:flex;align-items:flex-end;gap:2px;height:64px}
+#bars div{flex:1 1 0;min-width:1px;background:var(--idle);border-radius:2px 2px 0 0;cursor:pointer}
+#bars .pass{background:var(--good)}#bars .fail{background:var(--bad)}
+#bars .now{outline:2px solid var(--orange);outline-offset:1px}
+#slide{width:100%;margin:8px 0 0;accent-color:var(--orange)}
+#key{display:flex;gap:16px;color:var(--soft);font-size:12px;flex-wrap:wrap}
+#key span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;background:var(--c)}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(260px,380px) 1fr}
+#list{overflow:auto;border-right:1px solid var(--line);margin:0;padding:6px 0;list-style:none}
+#list li{display:grid;grid-template-columns:34px 1fr auto;gap:8px;padding:6px 14px 6px 8px;cursor:pointer;border-left:3px solid transparent}
+#list li:hover{background:var(--panel)}
+#list li.now{background:var(--pick);border-color:var(--orange)}
+#list .n{color:var(--soft);text-align:right;font-variant-numeric:tabular-nums}
+#list .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#list .prompt .t{font-weight:600}#list .outside .t{color:var(--you)}#list .bad .t{color:var(--bad)}
+#list .c{font-size:12px;font-variant-numeric:tabular-nums}
+.add{color:var(--good)}.del{color:var(--bad)}
+#detail{overflow:auto;padding:18px 22px;min-width:0}
+#top{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+#top>div:first-child{flex:1 1 300px;min-width:0}
+h2{font-size:18px;margin:0;overflow-wrap:anywhere}
+.meta{color:var(--soft);margin:4px 0 0}
+pre{font:12.5px/1.5 var(--mono);margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:8px;margin-top:14px;overflow:hidden}
+.box>pre{padding:10px 14px;max-height:320px;overflow:auto}
+.box summary,.box .name{padding:8px 14px;font-weight:600;font-size:13px;overflow-wrap:anywhere}
+.box .name{font-family:var(--mono);border-bottom:1px solid var(--line)}
+.box summary{cursor:pointer}
+.diff{padding:6px 0;overflow-x:auto}
+.diff pre{white-space:pre;padding:0 14px;min-width:max-content}
+.diff .a{background:var(--goodbg)}.diff .d{background:var(--badbg)}.diff .h{color:var(--soft);padding-top:6px}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:20px 22px;width:min(520px,92vw);max-height:86vh}
+dialog::backdrop{background:#0008}
+dialog h2{margin-bottom:8px}dialog h3{font-size:13px;margin:14px 0 4px}
+dialog ul{margin:0;padding-left:18px;font:12.5px/1.6 var(--mono);overflow-wrap:anywhere}
+dialog p:last-child{display:flex;justify-content:flex-end;gap:8px;margin:20px 0 0}
+#empty{padding:60px 24px;max-width:560px;margin:0 auto}
+[hidden]{display:none!important}
+@media(max-width:760px){body{height:auto}main{display:block}#list{max-height:260px;border-right:0;border-bottom:1px solid var(--line)}#totals{margin-left:0}}
+</style>
+</head>
+<body>
+<header>
+  <h1><i></i>Midnight</h1>
+  <span id="slogan">Don’t let your agents go dark.</span>
+  <select id="session" aria-label="Session"></select>
+  <span id="totals"></span>
+</header>
+<div id="empty" hidden></div>
+<div id="app" hidden style="display:contents">
+<form id="finder">
+  <label for="test">What broke my tests?</label>
+  <input type="text" id="test" placeholder="pytest -q" autocomplete="off" spellcheck="false">
+  <button class="main" id="find">Find the step</button>
+  <button type="button" id="every" title="Slower: runs the tests on every version">Test every step</button>
+</form>
+<div id="verdict" role="status"></div>
+<section id="deck">
+  <div id="bars"></div>
+  <input type="range" id="slide" min="0" value="0" aria-label="Move through the session">
+  <div id="key"><span style="--c:var(--good)">Tests pass</span><span style="--c:var(--bad)">Tests fail</span><span style="--c:var(--idle)">Not tested</span>
+  <span style="--c:transparent">Taller means more lines changed</span></div>
+</section>
+<main><ol id="list"></ol><section id="detail"></section></main>
+</div>
+<dialog id="ask"></dialog>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), key=location.hash.slice(1);
+let data=null, at=0, turn=0, version="";
+function el(tag,cls,...kids){const e=document.createElement(tag);if(cls)e.className=cls;e.append(...kids.filter(k=>k!=null));return e}
+async function api(path,body){
+  const r=await fetch("/api/"+path,{method:body?"POST":"GET",headers:{"X-Midnight-Key":key},body:body&&JSON.stringify(body)});
+  const v=await r.json(); if(!r.ok)throw new Error(v.error||"Something went wrong."); return v}
+const money=c=>c==null?null:"$"+(c>=.1?c.toFixed(2):c.toFixed(3));
+const plural=(n,w)=>n+" "+w+(n===1?"":"s");
+const label=s=>s.kind==="outside"?"Edited outside the agent: "+s.summary:s.kind==="rewind"?"Rewound "+s.summary:s.kind==="prompt"?(s.summary||"(empty prompt)"):s.tool+" "+s.summary;
+const size=s=>s.files.reduce((n,f)=>n+f.added+f.removed,0);
+const say=(...x)=>$("verdict").replaceChildren(...x);
+
+async function start(){
+  const all=await api("sessions");
+  if(!all.length){$("empty").hidden=false;$("empty").append(el("h2","","Nothing recorded yet"),
+    el("p","","In your project, run “midnight install”, start a new Claude Code session, then reload this page."));return}
+  $("app").hidden=false;
+  for(const s of all){const o=el("option","",`${s.project}: ${s.title||"untitled"} (${plural(s.steps,"step")})`);o.value=s.id;$("session").append(o)}
+  await load(all[0].id)}
+
+async function load(id,seq){
+  const mine=++turn, fresh=await api("session?id="+encodeURIComponent(id)); if(mine!==turn)return;
+  const same=data&&data.id===id; if(!same){say();$("test").value=fresh.test||""}
+  const follow=same&&at===data.steps.length-1; data=fresh; version=stamp(fresh);
+  $("totals").textContent=[plural(data.steps.filter(s=>s.kind==="tool").length,"step"),data.tokens==null?null:data.tokens.toLocaleString()+" tokens",
+    data.cost==null?"cost unknown":"about "+money(data.cost)+" at API prices"].filter(Boolean).join(" · ");
+  const top=Math.max(1,...data.steps.map(size));
+  let known=data.start_passed;
+  $("bars").replaceChildren(...data.steps.map((s,i)=>{if(s.passed!=null)known=s.passed;else if(s.files.length)known=null;
+    const b=el("div",known==null?"":known?"pass":"fail");b.style.height=(8+92*Math.sqrt(size(s)/top))+"%";b.title=label(s).slice(0,120);b.onclick=()=>go(i);return b}));
+  $("list").replaceChildren(...data.steps.map((s,i)=>{
+    const c=el("span","c"); if(s.files.length)c.append(el("span","add","+"+s.files.reduce((n,f)=>n+f.added,0))," ",el("span","del","−"+s.files.reduce((n,f)=>n+f.removed,0)));
+    const li=el("li",s.kind+(s.state==="failed"?" bad":""),el("span","n",s.state==="running"?"…":s.seq),el("span","t",label(s)),c);li.onclick=()=>go(i);return li}));
+  $("slide").max=Math.max(0,data.steps.length-1);
+  const want=seq!=null?data.steps.findIndex(s=>s.seq===seq):same&&!follow?at:data.steps.length-1;
+  await go(Math.max(0,Math.min(want,data.steps.length-1)))}
+const stamp=d=>JSON.stringify([d.id,d.steps.map(s=>[s.seq,s.state])]);
+
+let look=0;
+async function go(i){
+  const s=data.steps[i]; at=i; $("slide").value=i;
+  if(!s){$("detail").replaceChildren(el("p","meta","No steps yet."));return}
+  $("slide").setAttribute("aria-valuetext",`Step ${s.seq}: ${label(s)}`);
+  for(const box of ["bars","list"])[...$(box).children].forEach((e,n)=>e.classList.toggle("now",n===i));
+  $("list").children[i].scrollIntoView({block:"nearest"});
+  const took=s.ended_at&&s.kind==="tool"?(s.ended_at-s.started_at):null;
+  const facts=[s.state==="running"?"Running":"Step "+s.seq,new Date(s.started_at*1000).toLocaleTimeString(),took!=null?(took<10?took.toFixed(1):Math.round(took))+" s":null,
+    s.state==="failed"?"failed":s.state==="stopped"?"refused or interrupted":null,s.agent_id?"by a subagent":null,money(s.cost)&&"about "+money(s.cost)].filter(Boolean).join(" · ");
+  const top=el("div"); top.id="top"; top.append(el("div","",el("h2","",label(s)),el("p","meta",facts)));
+  const later=data.steps.slice(i).some(x=>x.files.length&&x.kind!=="outside");
+  if(s.state!=="running"&&later){const b=el("button","main",s.kind==="rewind"?"Undo this rewind":"Rewind to before this");b.onclick=()=>preview({step:s.seq});top.append(b)}
+  const diff=el("div"), parts=[top,diff];
+  const text=(name,v,open)=>{if(!v||v==="{}")return;const d=el("details","box",el("summary","",name),el("pre","",v));d.open=open;parts.push(d)};
+  let input=s.input; try{const j=JSON.parse(input);input=j.command||JSON.stringify(j,null,2)}catch{}
+  text(s.kind==="prompt"?"Prompt":"What it was asked to do",input,!s.files.length); text("Result",s.output,!s.files.length);
+  $("detail").replaceChildren(...parts); $("detail").scrollTop=0;
+  if(!s.files.length)return;
+  const mine=++look;
+  try{const d=await api(`diff?id=${encodeURIComponent(data.id)}&step=${s.seq}`);if(mine===look&&at===i)drawDiff(diff,d)}catch(e){diff.append(el("p","meta",e.message))}}
+
+function drawDiff(into,d){
+  let body=null,head=true;
+  for(const line of d.diff.split("\n")){
+    if(line.startsWith("diff --git ")){head=true;const name=el("div","name",line.slice(11));body=el("div","diff");into.append(el("div","box",name,body));body.name=name;continue}
+    if(!body)continue;
+    if(head){
+      if(line.startsWith("+++ ")&&line!=="+++ /dev/null")body.name.textContent=line.slice(6).trimEnd();
+      else if(line.startsWith("--- ")&&line!=="--- /dev/null")body.name.textContent=line.slice(6).trimEnd();
+      else if(line.startsWith("deleted file"))body.gone=true;
+      else if(line.startsWith("Binary files"))body.append(el("pre","h","Binary file changed"));
+      if(!line.startsWith("@@"))continue; if(body.gone)body.name.append(" (deleted)"); head=false}
+    body.append(el("pre",line[0]==="+"?"a":line[0]==="-"?"d":line[0]==="@"?"h":"",line||" "))}
+  if(d.cut)into.append(el("p","meta","This change is very large, so only the first part is shown."))}
+
+async function preview(what){
+  const box=$("ask"), close=el("button","","Cancel"); close.onclick=()=>box.close();
+  try{
+    const p=await api("rewind",{id:data.id,...what}), part=(t,x)=>x.length?[el("h3","",t),el("ul","",...x.map(f=>el("li","",f)))]:[];
+    const some=p.restore.length||p.remove.length, yes=el("button","main","Rewind");
+    yes.onclick=async()=>{yes.disabled=true;try{await api("rewind",{id:data.id,step:p.step,apply:true,head:p.head});box.close();
+      const u=el("button","","Undo");u.onclick=()=>preview({undo:true});say("Rewound. ",u);await load(data.id,data.steps.length?undefined:null);go(data.steps.length-1)}
+      catch(e){fail(e)}};
+    box.replaceChildren(el("h2","",some?`Go back to just before step ${p.step}?`:"Nothing to change"),
+      ...(some?[]:[el("p","meta",p.keep.length?"You have edited these files yourself, so they stay as they are.":"These files already match that moment.")]),
+      ...part("Put back as they were",p.restore),...part("Delete, because they did not exist yet",p.remove),...part("Leave alone, because you edited them",p.keep),
+      el("p","",some?close:null,some?yes:el("span","")));
+    if(!some){close.textContent="Close";box.lastChild.append(close)}
+  }catch(e){fail(e)}
+  function fail(e){close.textContent="Close";box.replaceChildren(el("h2","","Could not rewind"),el("p","",e.message),el("p","",close))}
+  if(!box.open)box.showModal()}
+
+async function find(all){
+  const test=$("test").value, id=data.id, lock=v=>{$("find").disabled=$("every").disabled=v};
+  lock(true);
+  try{
+    await api("blame",{id,test,all}); let s;
+    do{await new Promise(r=>setTimeout(r,300));s=await api("blame");if(data.id===id)say(`Running your tests on past versions… ${Object.keys(s.results).length} done`)}while(s.running);
+    if(data.id!==id)return;
+    if(s.error)return say(s.error);
+    await load(id,s.kind==="broke"?s.step:undefined);
+    const guilty=data.steps.find(x=>x.seq===s.step);
+    if(s.kind==="broke")say(el("b","",`Step ${s.step} broke your tests.`)," ",label(guilty).slice(0,160));
+    else say({passing:"The tests pass on the latest version, so there is nothing to blame.",always_failing:"The tests never passed in this session, so no single step broke them.",
+      flaky:`Step ${s.step} looked guilty, but running the tests again gave a different result. They may be flaky.`}[s.kind]);
+    if(s.output&&s.kind!=="passing"){const d=el("details","box",el("summary","","Test output"),el("pre","",s.output));$("detail").append(d)}
+  }catch(e){say(e.message)}finally{lock(false)}}
+
+$("finder").onsubmit=e=>{e.preventDefault();find(false)}; $("every").onclick=()=>find(true);
+$("session").onchange=e=>load(e.target.value).catch(x=>say(x.message)); $("slide").oninput=e=>go(+e.target.value);
+addEventListener("keydown",e=>{if(/INPUT|SELECT|BUTTON|SUMMARY/.test(e.target.tagName)||$("ask").open||!data)return;
+  const d={ArrowDown:1,ArrowRight:1,ArrowUp:-1,ArrowLeft:-1}[e.key];if(d&&data.steps[at+d]){e.preventDefault();go(at+d)}});
+setInterval(async()=>{if(!data||data.ended_at||document.hidden||$("ask").open||$("find").disabled)return;
+  try{const d=await api("session?id="+encodeURIComponent(data.id));if(d.id===data.id&&stamp(d)!==version)await load(data.id)}catch{}},3000);
+start().catch(e=>{$("empty").hidden=false;$("empty").append(el("h2","","Could not open the timeline"),el("p","",e.message))});
+</script>
+</body>
+</html>

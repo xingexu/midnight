@@ -1,0 +1,173 @@
+"""Serves the timeline page to this computer only.
+
+The page can run your test command and change files, so every request must carry
+a random key that is only in the link printed at start.
+"""
+from __future__ import annotations
+
+import hmac
+import json
+import secrets
+import threading
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib import resources
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from . import store, usage
+from .blame import blame
+from .rewind import last_rewind, rewind
+from .snapshots import SnapshotError, Snapshots
+
+POLICY = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:"
+
+
+def list_sessions() -> list[dict]:
+    with store.connect() as db:
+        rows = db.execute("""SELECT id, root, title, started_at, ended_at,
+              (SELECT COUNT(*) FROM steps WHERE session_id = s.id AND kind = 'tool') AS steps
+            FROM sessions s ORDER BY started_at DESC LIMIT 100""").fetchall()
+    return [{**dict(r), "project": Path(r["root"]).name} for r in rows]
+
+
+def show_session(session_id: str) -> dict:
+    with store.connect() as db:
+        session = store.session(db, session_id)
+        rows = store.steps(db, session["id"])
+        files: dict[int, list] = {}
+        for row in db.execute("""SELECT f.* FROM files f JOIN steps s ON s.id = f.step_id
+                                 WHERE s.session_id = ? ORDER BY f.path""", (session["id"],)):
+            files.setdefault(row["step_id"], []).append({k: row[k] for k in ("path", "status", "added", "removed")})
+        command = db.execute("SELECT command FROM test_runs WHERE session_id = ? ORDER BY ran_at DESC LIMIT 1",
+                             (session["id"],)).fetchone()
+        command = command["command"] if command else None
+        passed = {r["tree"]: bool(r["passed"]) for r in db.execute(
+            "SELECT tree, passed FROM test_runs WHERE session_id = ? AND command = ?", (session["id"], command))}
+    spent = usage.read(session["transcript"])
+    keep = ("seq", "kind", "tool", "agent_id", "summary", "input", "output", "state", "started_at", "ended_at")
+    return {
+        "id": session["id"], "root": session["root"], "project": Path(session["root"]).name, "title": session["title"],
+        "started_at": session["started_at"], "ended_at": session["ended_at"], "test": command,
+        "tokens": spent["tokens"], "cost": spent["cost"], "start_passed": passed.get(session["start_tree"]),
+        "steps": [{**{k: r[k] for k in keep}, "files": files.get(r["id"], []), "passed": passed.get(r["tree_after"]),
+                   **(spent["steps"].get(r["tool_use_id"]) or {"tokens": None, "cost": None})} for r in rows],
+    }
+
+
+def show_diff(session_id: str, seq: int) -> dict:
+    with store.connect() as db:
+        session = store.session(db, session_id)
+        row = store.step(db, session["id"], seq)
+    text = Snapshots(Path(session["root"])).diff(row["tree_before"], row["tree_after"])
+    return {"diff": text[:400_000], "cut": len(text) > 400_000}
+
+
+class Jobs:
+    """One search at a time; the page polls for progress."""
+
+    def __init__(self):
+        self.lock, self.state = threading.Lock(), {"running": False}
+
+    def start(self, session_id: str, command: str, every: bool) -> dict:
+        with self.lock:
+            if self.state["running"]:
+                raise RuntimeError("A search is already running.")
+            self.state = {"running": True, "session": session_id, "results": {}}
+        threading.Thread(target=self.work, args=(self.state, session_id, command, every), daemon=True).start()
+        return self.state
+
+    @staticmethod
+    def work(state: dict, session_id: str, command: str, every: bool) -> None:
+        try:
+            found = blame(session_id, command, every,
+                          progress=lambda step, ok: state.update(results={**state["results"], step: ok}))
+            state.update(kind=found.kind, step=found.step, output=found.output)
+        except Exception as error:  # Shown on the page.
+            state.update(error=str(error))
+        finally:
+            state["running"] = False
+
+
+def make_server(port: int = 0) -> tuple[ThreadingHTTPServer, str]:
+    key, jobs = secrets.token_urlsafe(24), Jobs()
+    page = resources.files(__package__).joinpath("page.html").read_bytes()
+
+    def answer(method: str, path: str, ask: dict):
+        match method, path:
+            case "GET", "/api/sessions":
+                return list_sessions()
+            case "GET", "/api/session":
+                return show_session(ask["id"])
+            case "GET", "/api/diff":
+                return show_diff(ask["id"], int(ask["step"]))
+            case "GET", "/api/blame":
+                return jobs.state
+            case "POST", "/api/blame":
+                if not str(ask["test"]).strip():
+                    raise RuntimeError("Type the command that runs your tests.")
+                return jobs.start(ask["id"], str(ask["test"]).strip(), bool(ask.get("all")))
+            case "POST", "/api/rewind":
+                seq = last_rewind(ask["id"]) if ask.get("undo") else int(ask["step"])
+                done = rewind(ask["id"], seq, apply=bool(ask.get("apply")), expect_head=ask.get("head"))
+                return {"step": seq, "head": done.head, "restore": done.restore, "remove": done.remove, "keep": done.keep}
+        return None
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def reply(self, status: int, body: bytes, kind: str) -> None:
+            self.send_response(status)
+            for name, value in (("Content-Type", kind), ("Content-Length", str(len(body))), ("Cache-Control", "no-store"),
+                                ("Content-Security-Policy", POLICY + "; frame-ancestors 'none'"),
+                                ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer")):
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def handle_request(self) -> None:
+            def send(status, value):
+                self.reply(status, json.dumps(value).encode(), "application/json")
+            url = urlsplit(self.path)
+            # A web page elsewhere could point its own domain at this port; the host check stops that.
+            if self.headers.get("Host") not in {f"{h}:{self.server.server_port}" for h in ("127.0.0.1", "localhost")}:
+                return send(403, {"error": "Wrong address."})
+            if self.command == "GET" and url.path == "/":
+                return self.reply(200, page, "text/html; charset=utf-8")
+            if not hmac.compare_digest(self.headers.get("X-Midnight-Key", "").encode(), key.encode()):
+                return send(403, {"error": "This link has expired. Run `midnight open` again."})
+            try:
+                if self.command == "POST":
+                    size = int(self.headers.get("Content-Length") or 0)
+                    if size > 100_000:
+                        return send(413, {"error": "Too large."})
+                    ask = json.loads(self.rfile.read(size) or b"{}")
+                else:
+                    ask = {k: v[0] for k, v in parse_qs(url.query).items()}
+                result = answer(self.command, url.path, ask)
+                send(404, {"error": "Not found."}) if result is None else send(200, result)
+            except (KeyError, ValueError, TypeError):
+                send(400, {"error": "That request did not make sense."})
+            except (LookupError, RuntimeError, SnapshotError, OSError) as error:
+                send(409, {"error": str(error)})
+
+        do_GET = do_POST = handle_request
+
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server.daemon_threads = True
+    return server, f"http://127.0.0.1:{server.server_port}/#{key}"
+
+
+def serve(port: int, browser: bool) -> int:
+    server, link = make_server(port)
+    print(f"Timeline: {link}\nPress Ctrl+C to stop.", flush=True)
+    if browser:
+        webbrowser.open(link)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0

@@ -1,0 +1,247 @@
+"""The `midnight` command."""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import json
+import os
+import sys
+import time
+import traceback
+from pathlib import Path
+
+from . import __version__, install, store, usage
+from .snapshots import SnapshotError, data_dir, find_root
+
+COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+MARKS = {"prompt": ("›", 36), "outside": ("✎", 33), "rewind": ("↺", 35)}
+STATES = {"ok": ("•", 32), "failed": ("✗", 31), "stopped": ("–", 90), "running": ("…", 36)}
+
+
+def paint(text: str, code: int) -> str:
+    return f"\033[{code}m{text}\033[0m" if COLOR else text
+
+
+def printable(text: str) -> str:
+    return "".join(c if c.isprintable() else " " for c in text)
+
+
+def dollars(value: float | None) -> str:
+    return "" if value is None else f"${value:.2f}" if value >= 0.1 else f"${value:.3f}"
+
+
+def hook() -> int:
+    """Called by Claude Code. Must stay silent and never fail, whatever happens."""
+    try:
+        from .recorder import record
+        record(json.load(sys.stdin))
+    except BaseException:
+        with contextlib.suppress(Exception):
+            data_dir().mkdir(parents=True, exist_ok=True, mode=0o700)
+            with open(data_dir() / "errors.log", "a") as log:
+                log.write(time.strftime("%F %T ") + traceback.format_exc() + "\n")
+    return 0
+
+
+def pick(prefix: str | None):
+    with store.connect() as db:
+        if prefix:
+            return store.session(db, prefix)
+        with contextlib.suppress(LookupError):
+            return store.session(db, root=str(find_root(os.getcwd())))
+        raise LookupError("No session recorded for this project yet. Try `midnight sessions`.")
+
+
+def describe(row) -> str:
+    if row["kind"] == "outside":
+        return f"Edited outside the agent: {row['summary']}"
+    if row["kind"] == "rewind":
+        return f"Rewound {row['summary']}"
+    return f"{row['tool']} {row['summary']}" if row["tool"] else row["summary"]
+
+
+def cmd_install(args) -> int:
+    path = install.settings_path(args.everywhere, find_root(os.getcwd()))
+    install.install(path)
+    print(f"Recording is on. Hooks added to {path}\nStart a new Claude Code session, then run: midnight open")
+    return 0
+
+
+def cmd_uninstall(args) -> int:
+    path = install.settings_path(args.everywhere, find_root(os.getcwd()))
+    print(f"Hooks removed from {path}" if install.uninstall(path) else f"No midnight hooks in {path}")
+    return 0
+
+
+def cmd_sessions(args) -> int:
+    with store.connect() as db:
+        rows = db.execute("""SELECT s.*, (SELECT COUNT(*) FROM steps WHERE session_id = s.id AND kind = 'tool') AS n
+                             FROM sessions s ORDER BY started_at DESC LIMIT 30""").fetchall()
+    for row in rows:
+        when = time.strftime("%b %d %H:%M", time.localtime(row["started_at"]))
+        print(f"{row['id'][:8]}  {when}  {row['n']:>4} steps  {Path(row['root']).name}  {printable(row['title'] or '')[:60]}")
+    if not rows:
+        print("Nothing recorded yet. Run `midnight install` in a project first.")
+    return 0
+
+
+def cmd_log(args) -> int:
+    session = pick(args.session)
+    spent = usage.read(session["transcript"])
+    with store.connect() as db:
+        rows = store.steps(db, session["id"])
+        lines = {r[0]: r[1:] for r in db.execute(
+            "SELECT step_id, COUNT(*), SUM(added), SUM(removed) FROM files GROUP BY step_id")}
+    for row in rows:
+        mark, color = MARKS.get(row["kind"]) or STATES[row["state"]]
+        files = lines.get(row["id"])
+        change = f"  {paint(f'+{files[1]}', 32)} {paint(f'-{files[2]}', 31)}" if files else ""
+        price = dollars((spent["steps"].get(row["tool_use_id"]) or {}).get("cost"))
+        number = "now" if row["state"] == "running" else row["seq"]
+        print(f"{number:>4} {paint(mark, color)} {printable(describe(row))[:90]}{change}  {paint(price, 90)}".rstrip())
+    if spent["cost"] is not None:
+        print(f"\nEstimated API price: {dollars(spent['cost'])} (subagents not included)")
+    return 0
+
+
+def cmd_blame(args) -> int:
+    from .blame import blame
+    session = pick(args.session)
+    print(f"Running `{args.test}` against past versions of {Path(session['root']).name}…")
+    result = blame(session["id"], args.test, args.all, args.timeout,
+                   lambda seq, ok: print(f"  {'start' if seq == 0 else f'step {seq}':<9} "
+                                         f"{paint('pass', 32) if ok else paint('fail', 31)}", flush=True))
+    if result.kind == "passing":
+        print("\nThe tests pass on the latest version. Nothing to blame.")
+        return 0
+    if result.kind == "always_failing":
+        print("\nThe tests never passed in this session, so no single step broke them. Last output:\n" + result.output)
+        return 1
+    with store.connect() as db:
+        row = store.step(db, session["id"], result.step)
+        paths = [r[0] for r in db.execute("SELECT path FROM files WHERE step_id = ?", (row["id"],))]
+    if result.kind == "flaky":
+        print(f"\nStep {result.step} looked guilty, but the tests gave different results when run again. They may be flaky.")
+        return 1
+    print(f"\n{paint(f'Step {result.step} broke the tests', 31)}: {printable(describe(row))[:120]}\n  Changed: {', '.join(paths)}\n")
+    print("\n".join(result.output.strip().splitlines()[-12:]))
+    print(f"\nSee it:   midnight show {result.step}\nUndo it and everything the agent did after:   midnight rewind {result.step}")
+    return 1
+
+
+def cmd_show(args) -> int:
+    from .snapshots import Snapshots
+    session = pick(args.session)
+    with store.connect() as db:
+        row = store.step(db, session["id"], args.step)
+    print(printable(describe(row)))
+    diff = Snapshots(Path(session["root"])).diff(row["tree_before"], row["tree_after"])
+    for line in diff.splitlines():
+        safe = "".join(c if c.isprintable() or c == "\t" else " " for c in line)
+        print(paint(safe, 32) if line[:1] == "+" else paint(safe, 31) if line[:1] == "-" else safe)
+    return 0
+
+
+def do_rewind(session, seq: int, yes: bool) -> int:
+    from .rewind import rewind
+    plan = rewind(session["id"], seq, apply=False)
+    for label, paths in (("Restore", plan.restore), ("Delete", plan.remove), ("Keep, because you edited it", plan.keep)):
+        for path in paths:
+            print(f"  {label}: {printable(path)}")
+    if plan.empty:
+        print("Nothing to rewind." if not plan.keep else "Nothing was changed.")
+        return 0
+    if not yes:
+        if not sys.stdin.isatty():
+            print("Nothing changed yet. Add --yes to do it.")
+            return 0
+        if input("Go ahead? [y/N] ").strip().lower() not in ("y", "yes"):
+            print("Nothing changed.")
+            return 0
+    rewind(session["id"], seq, apply=True, expect_head=plan.head)
+    print("Done. Changed your mind? Run: midnight undo")
+    return 0
+
+
+def cmd_rewind(args) -> int:
+    print(f"Going back to just before step {args.step}:")
+    return do_rewind(pick(args.session), args.step, args.yes)
+
+
+def cmd_undo(args) -> int:
+    from .rewind import last_rewind
+    session = pick(args.session)
+    print("Undoing the last rewind:")
+    return do_rewind(session, last_rewind(session["id"]), args.yes)
+
+
+def cmd_forget(args) -> int:
+    from .rewind import forget
+    forget(args.session)
+    print("Forgotten.")
+    return 0
+
+
+def cmd_open(args) -> int:
+    from .server import serve
+    return serve(args.port, not args.no_browser)
+
+
+def cmd_demo(args) -> int:
+    from .demo import build
+    root = Path(args.folder).resolve()
+    if root.exists():
+        raise RuntimeError(f"{root} already exists. Pick a new folder name.")
+    build(root)
+    print(f"Made a small app in {root} with a scripted agent session. Something in it broke the tests.\n\n"
+          f"  cd {args.folder}\n  midnight blame --test \"python3 -m unittest -q\"\n  midnight open")
+    return 0
+
+
+def parser() -> argparse.ArgumentParser:
+    top = argparse.ArgumentParser(prog="midnight", description="Don't let your agents go dark. Find the step where your AI agent broke things, and undo it.")
+    top.add_argument("--version", action="version", version=__version__)
+    sub = top.add_subparsers(dest="name", required=True, metavar="command")
+
+    def add(name, run, text, session=True):
+        command = sub.add_parser(name, help=text, description=text)
+        command.set_defaults(run=run)
+        if session:
+            command.add_argument("-s", "--session", help="session id or its first characters (default: latest here)")
+        return command
+
+    for name, run, text in (("install", cmd_install, "start recording Claude Code in this project"),
+                            ("uninstall", cmd_uninstall, "stop recording")):
+        add(name, run, text, session=False).add_argument("--everywhere", action="store_true", help="for all projects")
+    opened = add("open", cmd_open, "open the timeline in your browser", session=False)
+    opened.add_argument("--port", type=int, default=0)
+    opened.add_argument("--no-browser", action="store_true")
+    add("demo", cmd_demo, "make a small broken app to try this on", session=False).add_argument(
+        "folder", nargs="?", default="midnight-demo")
+    add("sessions", cmd_sessions, "list recorded sessions", session=False)
+    add("log", cmd_log, "print the timeline")
+    guilty = add("blame", cmd_blame, "find the step that broke your tests")
+    guilty.add_argument("--test", required=True, metavar="COMMAND", help='for example "pytest -q" or "npm test"')
+    guilty.add_argument("--all", action="store_true", help="test every step instead of searching")
+    guilty.add_argument("--timeout", type=float, default=300, help="seconds per run (default 300)")
+    add("show", cmd_show, "show what a step changed").add_argument("step", type=int)
+    back = add("rewind", cmd_rewind, "go back to just before a step, keeping your own edits")
+    back.add_argument("step", type=int)
+    back.add_argument("--yes", action="store_true", help="do not ask first")
+    add("undo", cmd_undo, "undo the last rewind").add_argument("--yes", action="store_true", help="do not ask first")
+    add("forget", cmd_forget, "delete a recorded session", session=False).add_argument("session")
+    return top
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["hook"]:
+        return hook()
+    args = parser().parse_args(argv)
+    try:
+        return args.run(args)
+    except (LookupError, RuntimeError, SnapshotError) as error:
+        print(f"midnight: {error}", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        return 130
