@@ -59,3 +59,70 @@ def test_bad_requests_get_a_message(ask):
     assert ask("/api/diff?id=session-1&step=abc")[0] == 400
     assert ask("/api/nothing")[0] == 404
     assert "command" in ask("/api/blame", {"id": "session-1", "test": " "})[1]["error"]
+
+
+def test_redirect_targets_main_agent_once(agent, ask, monkeypatch, capsys):
+    import io
+    from midnight_agents.cli import hook
+
+    body = {"id": agent.session, "message": "Run tests first"}
+    assert ask("/api/redirect", body, key="")[0] == 403
+    assert ask("/api/redirect", {**body, "id": "sess"})[0] == 409
+    assert ask("/api/redirect", body)[0] == 200
+    assert ask("/api/redirect", body)[0] == 409
+    agent.fire("PreToolUse", tool_name="Read", tool_use_id="child", agent_id="subagent")
+    assert ask("/api/sessions")[1][0]["redirect"] == "queued"
+
+    def run(key):
+        event = dict(hook_event_name="PreToolUse", session_id=agent.session, cwd=str(agent.root),
+                     tool_name="Write", tool_use_id=key, tool_input={"file_path": "app.py"})
+        monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(event)))
+        assert hook() == 0
+        return capsys.readouterr().out
+
+    result = json.loads(run("first"))["hookSpecificOutput"]
+    assert result["permissionDecision"] == "deny"
+    assert body["message"] in result["permissionDecisionReason"]
+    assert run("second") == ""
+    states = {s["tool_use_id"]: s["state"] for s in agent.steps()}
+    assert states == {"first": "stopped", "child": "running", "second": "running"}
+    session = ask("/api/sessions")[1][0]
+    assert session["running"] == 2 and session["current_tool"] == "Write app.py"
+    assert session["redirect"] == "sent"
+
+
+def test_cancel_and_expire_redirect(agent, ask):
+    path = "/api/redirect"
+    body = {"id": agent.session, "message": "Check the diff"}
+    for message, status in [(" ", 400), ("a" * 2001, 400), ("password=123456789", 409)]:
+        assert ask(path, {**body, "message": message})[0] == status
+    ticket = ask(path, body)[1]["ticket"]
+    cancel = {"id": agent.session, "cancel": ticket}
+    assert ask(path, cancel)[0] == 200
+    assert ask(path, body)[0] == 200
+    assert ask(path, cancel)[0] == 409
+    agent.fire("SessionEnd")
+    assert ask(path, body)[0] == 409
+    agent.fire("SessionStart")
+    agent.begin("Read")
+    assert ask("/api/session?id=session-1")[1]["redirect"]["status"] == "expired"
+
+
+@pytest.mark.parametrize("name", ["Stop", "UserPromptSubmit", "PostToolUse", "PostToolUseFailure"])
+def test_redirect_at_next_hook(agent, ask, name):
+    from midnight_agents.recorder import record
+
+    call = agent.begin("Read") if name.startswith("Post") else {}
+    body = {"id": agent.session, "message": "Focus on checkout"}
+    assert ask("/api/redirect", body)[0] == 200
+    event = dict(hook_event_name=name, session_id=agent.session, cwd=str(agent.root), **call)
+    assert record({**event, "session_id": "other"}) is None
+    response = record(event)
+    if name == "Stop":
+        assert response["decision"] == "block"
+        assert body["message"] in response["reason"]
+    else:
+        output = response["hookSpecificOutput"]
+        assert output["hookEventName"] == name
+        assert body["message"] in output["additionalContext"]
+    assert record({**event, "hook_event_name": "Stop", "stop_hook_active": True}) is None

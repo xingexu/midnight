@@ -184,7 +184,37 @@ EVENTS = {
 }
 
 
-def record(event: dict) -> None:
+def redirect(recorder: Recorder) -> dict | None:
+    event = recorder.event
+    name = event["hook_event_name"]
+    if event.get("agent_id") or name == "SessionStart":
+        return None
+    db = recorder.db
+    row = db.execute("SELECT message FROM redirects WHERE session_id = ? AND status = 'queued'",
+                     (recorder.id,)).fetchone()
+    if not row:
+        return None
+
+    # Consume once under the same transaction as the hook, including parallel tool calls.
+    status = "expired" if name == "SessionEnd" else "sent"
+    db.execute("UPDATE redirects SET status = ?, updated_at = ? WHERE session_id = ?",
+               (status, time.time(), recorder.id))
+    message = "New direction from the user via Midnight: " + row["message"]
+    if name == "SessionEnd":
+        return None
+    if name == "Stop":
+        return {"decision": "block", "reason": message}
+    if name == "PreToolUse":
+        # A denied call may never get a PostToolUse. Close only this step.
+        db.execute(f"""UPDATE steps SET state = 'stopped', ended_at = ?, output = ?, seq = {store.NEXT}
+                       WHERE session_id = ? AND tool_use_id = ? AND state = 'running'""",
+                   (time.time(), message, recorder.id, recorder.id, event.get("tool_use_id")))
+        return {"hookSpecificOutput": {"hookEventName": name, "permissionDecision": "deny",
+                                       "permissionDecisionReason": message}}
+    return {"hookSpecificOutput": {"hookEventName": name, "additionalContext": message}}
+
+
+def record(event: dict) -> dict | None:
     handler = EVENTS.get(event.get("hook_event_name", ""))
     if handler is None or not event.get("session_id"):
         return
@@ -198,4 +228,6 @@ def record(event: dict) -> None:
             recorder = Recorder(db, event)
             recorder.open_session()
             handler(recorder)
+            response = redirect(recorder)
             db.commit()  # Before the lock goes, or the next hook sees an old head.
+            return response

@@ -20,6 +20,13 @@ CREATE TABLE IF NOT EXISTS sessions (
   start_tree TEXT NOT NULL,
   head_tree TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS redirects (
+  session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+  ticket TEXT NOT NULL,
+  message TEXT NOT NULL,
+  status TEXT NOT NULL,
+  updated_at REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS steps (
   id INTEGER PRIMARY KEY,
   session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,

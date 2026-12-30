@@ -31,10 +31,12 @@ def dollars(value: float | None) -> str:
 
 
 def hook() -> int:
-    """Called by Claude Code. Must stay silent and never fail, whatever happens."""
+    """Called by Claude Code. Only emit JSON when the user has queued a redirect."""
     try:
         from .recorder import record
-        record(json.load(sys.stdin))
+        response = record(json.load(sys.stdin))
+        if response:
+            print(json.dumps(response))
     except BaseException:
         with contextlib.suppress(Exception):
             data_dir().mkdir(parents=True, exist_ok=True, mode=0o700)

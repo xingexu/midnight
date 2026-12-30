@@ -55,6 +55,18 @@ start a new claude code session and work like you normally do. when something br
 
 want it on for every project? `midnight install --everywhere`.
 
+## steer a session
+
+run `midnight open` and pick an open session by project and session id. the cards refresh every three seconds and show running tools and recent activity. an open session can be idle.
+
+type a new direction and click **Queue redirect**. you can cancel it until the next main-agent hook picks it up.
+
+- before a tool starts, midnight blocks that call and gives claude your instruction.
+- if a tool is already running, it can finish. midnight adds your instruction to the result.
+- if claude is finishing its turn, midnight asks it to continue with your instruction. if it's already idle, the redirect waits for your next prompt.
+
+subagents have their own labels in the timeline. only the main agent gets redirects. “sent to hook” means midnight returned the instruction to claude code. check the next steps to see how claude responded. midnight stores the latest redirect locally and expires pending instructions when the session ends.
+
 ## doesn't claude code already have rewind?
 
 yep, and it's good. but [its docs](https://code.claude.com/docs/en/checkpointing) say it misses most changes made by shell commands and subagents, and going back can wipe out edits you made yourself.

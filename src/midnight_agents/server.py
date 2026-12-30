@@ -9,6 +9,7 @@ import hmac
 import json
 import secrets
 import threading
+import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
@@ -26,14 +27,49 @@ POLICY = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inli
 def list_sessions() -> list[dict]:
     with store.connect() as db:
         rows = db.execute("""SELECT id, root, title, started_at, ended_at,
-              (SELECT COUNT(*) FROM steps WHERE session_id = s.id AND kind = 'tool') AS steps
-            FROM sessions s ORDER BY started_at DESC LIMIT 100""").fetchall()
+              (SELECT COUNT(*) FROM steps WHERE session_id = s.id AND kind = 'tool') AS steps,
+              (SELECT COUNT(*) FROM steps WHERE session_id = s.id AND state = 'running') AS running,
+              (SELECT tool || ' ' || summary FROM steps WHERE session_id = s.id AND state = 'running'
+               ORDER BY seq DESC LIMIT 1) AS current_tool,
+              COALESCE(ended_at, (SELECT MAX(COALESCE(ended_at, started_at)) FROM steps
+                                  WHERE session_id = s.id), started_at) AS activity,
+              (SELECT status FROM redirects WHERE session_id = s.id) AS redirect
+            FROM sessions s ORDER BY activity DESC LIMIT 100""").fetchall()
     return [{**dict(r), "project": Path(r["root"]).name} for r in rows]
+
+
+def change_redirect(session_id: str, message=None, cancel=None) -> dict:
+    with store.connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        session = db.execute("SELECT ended_at FROM sessions WHERE id = ?", (session_id,)).fetchone()
+        if not session or session["ended_at"] is not None:
+            raise RuntimeError("Choose an open session.")
+        if cancel is not None:
+            removed = db.execute("""DELETE FROM redirects
+                                    WHERE session_id = ? AND ticket = ? AND status = 'queued'""",
+                                 (session_id, cancel))
+            if not removed.rowcount:
+                raise RuntimeError("This redirect is no longer pending.")
+            return {"status": "cancelled"}
+        if not isinstance(message, str) or not 1 <= len(message.strip()) <= 2000:
+            raise ValueError
+        message = message.strip()
+        if store.clean(message) != message:
+            raise RuntimeError("Remove sensitive values before sending.")
+        ticket = secrets.token_hex(16)
+        queued = db.execute("""INSERT INTO redirects VALUES (?, ?, ?, 'queued', ?)
+                               ON CONFLICT(session_id) DO UPDATE SET ticket = excluded.ticket,
+                               message = excluded.message, status = 'queued', updated_at = excluded.updated_at
+                               WHERE redirects.status != 'queued'""", (session_id, ticket, message, time.time()))
+        if not queued.rowcount:
+            raise RuntimeError("A redirect is already queued for this session.")
+        return {"status": "queued", "ticket": ticket}
 
 
 def show_session(session_id: str) -> dict:
     with store.connect() as db:
         session = store.session(db, session_id)
+        redirect = db.execute("SELECT * FROM redirects WHERE session_id = ?", (session["id"],)).fetchone()
         rows = store.steps(db, session["id"])
         files: dict[int, list] = {}
         for row in db.execute("""SELECT f.* FROM files f JOIN steps s ON s.id = f.step_id
@@ -45,10 +81,11 @@ def show_session(session_id: str) -> dict:
         passed = {r["tree"]: bool(r["passed"]) for r in db.execute(
             "SELECT tree, passed FROM test_runs WHERE session_id = ? AND command = ?", (session["id"], command))}
     spent = usage.read(session["transcript"])
-    keep = ("seq", "kind", "tool", "agent_id", "summary", "input", "output", "state", "started_at", "ended_at")
+    keep = ("id", "seq", "kind", "tool", "agent_id", "summary", "input", "output", "state", "started_at", "ended_at")
     return {
         "id": session["id"], "root": session["root"], "project": Path(session["root"]).name, "title": session["title"],
         "started_at": session["started_at"], "ended_at": session["ended_at"], "test": command,
+        "redirect": dict(redirect) if redirect else None,
         "tokens": spent["tokens"], "cost": spent["cost"], "start_passed": passed.get(session["start_tree"]),
         "steps": [{**{k: r[k] for k in keep}, "files": files.get(r["id"], []), "passed": passed.get(r["tree_after"]),
                    **(spent["steps"].get(r["tool_use_id"]) or {"tokens": None, "cost": None})} for r in rows],
@@ -103,6 +140,8 @@ def make_server(port: int = 0) -> tuple[ThreadingHTTPServer, str]:
                 return show_diff(ask["id"], int(ask["step"]))
             case "GET", "/api/blame":
                 return jobs.state
+            case "POST", "/api/redirect":
+                return change_redirect(ask["id"], ask.get("message"), ask.get("cancel"))
             case "POST", "/api/blame":
                 if not str(ask["test"]).strip():
                     raise RuntimeError("Type the command that runs your tests.")
