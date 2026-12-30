@@ -210,7 +210,7 @@ async function sendRedirect(body){
       drafts.delete(id);
       if(data?.id===id)$("instruction").value="";
     }
-    if($("session").value===id)await load(id);
+    if($("session").value===id)await load(id,undefined,true);
   }catch(e){$("error").textContent=e.message}
   finally{sending=false;if(data)renderRedirect()}
 }
@@ -255,7 +255,13 @@ async function load(id,seq,poll=false){
   const fresh=await api("session?id="+encodeURIComponent(id));
   if(mine!==turn||$("session").value!==id)return;
   const same=data&&data.id===id;
-  if(same&&poll&&stamp(fresh)===version)return;
+  if(same&&poll&&stamp(fresh)===version){
+    if(data.redirect?.ticket!==fresh.redirect?.ticket||data.redirect?.status!==fresh.redirect?.status){
+      data.redirect=fresh.redirect;
+      renderRedirect();
+    }
+    return;
+  }
   if(!same){
     $("instruction").value=drafts.get(id)||"";
     $("error").textContent="";
@@ -279,7 +285,7 @@ async function load(id,seq,poll=false){
   $("slide").max=Math.max(0,data.steps.length-1);
   const want=seq!=null?data.steps.findIndex(s=>s.seq===seq):same&&!follow?data.steps.findIndex(s=>s.id===previous?.id):data.steps.length-1;
   await go(Math.max(0,Math.min(want,data.steps.length-1)))}
-const stamp=d=>JSON.stringify([d.id,d.ended_at,d.redirect,d.tokens,d.steps.map(s=>[s.id,s.seq,s.state])]);
+const stamp=d=>JSON.stringify([d.id,d.ended_at,d.tokens,d.steps.map(s=>[s.id,s.seq,s.state])]);
 
 let look=0;
 async function go(i){
