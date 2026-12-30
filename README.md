@@ -1,22 +1,22 @@
-# Midnight
+# midnight
 
-**Don't let your agents go dark.**
+**don't let your agents go dark.**
 
-Your AI agent broke something 30 steps ago. Find the exact step, and undo it.
+you know when claude code has been going for 30 steps, everything looks fine, and then your tests are broken and you have no idea when it happened?
 
-Midnight records Claude Code while it works. When your tests fail, it runs them against past versions of your project and names the step that broke them. Then you can go back to just before it without losing your own edits.
+midnight records the whole session. it finds the exact step that broke your tests, and lets you go back to right before it. your own edits stay put.
 
-Everything stays on your computer.
+it's free, and everything stays on your computer.
 
-## Try it in a minute
+## try it
 
-Needs Python 3.10+, git, and macOS or Linux. Install it with [pipx](https://pipx.pypa.io):
+you need python 3.10 or newer, git, and a mac or linux machine. install it with [pipx](https://pipx.pypa.io):
 
 ```bash
 pipx install git+https://github.com/xingexu/midnight
 ```
 
-Then:
+there's a little demo, and you don't need claude for it. it's a tiny shop app where a cleanup script quietly messes up the prices:
 
 ```bash
 midnight demo ~/midnight-demo
@@ -24,67 +24,64 @@ cd ~/midnight-demo
 midnight blame --test "python3 -m unittest -q"
 ```
 
-The demo is a small shop app with a scripted agent session, so you don't need Claude for it. A cleanup script in the middle quietly breaks the prices:
+and it tells you who did it:
 
 ```
-  step 9    fail
-  start     pass
-  step 5    fail
-  step 3    pass
-  step 4    pass
-
-Step 5 broke the tests: Bash ./scripts/tidy.sh
+step 5 broke the tests: bash ./scripts/tidy.sh
 ```
 
-Run `midnight open` to see the same thing as a timeline.
+want to see it as a timeline? run `midnight open`.
 
-## Use it on your project
+## use it on your own stuff
 
 ```bash
 cd your-project
 midnight install
 ```
 
-Start a new Claude Code session and work as usual. Then:
+start a new claude code session and work like you normally do. when something breaks:
 
-| Command | What it does |
+| run this | and it will |
 |---|---|
-| `midnight open` | Opens the timeline in your browser |
-| `midnight blame --test "npm test"` | Finds the step that broke your tests |
-| `midnight show 12` | Shows what step 12 changed |
-| `midnight rewind 12` | Goes back to just before step 12, after asking |
-| `midnight undo` | Undoes the last rewind |
-| `midnight log`, `midnight sessions` | Lists steps, lists sessions |
-| `midnight forget ID` | Deletes a recorded session |
-| `midnight uninstall` | Stops recording |
+| `midnight open` | show the timeline in your browser |
+| `midnight blame --test "npm test"` | find the step that broke your tests |
+| `midnight show 12` | show what step 12 changed |
+| `midnight rewind 12` | go back to right before step 12 (it asks first) |
+| `midnight undo` | take back the last rewind |
+| `midnight log` | list every step |
+| `midnight sessions` | list your sessions |
+| `midnight forget <session>` | delete a session |
+| `midnight uninstall` | stop recording |
 
-`install` adds hooks to `.claude/settings.local.json` in the project. Use `--everywhere` to record all projects.
+want it on for every project? `midnight install --everywhere`.
 
-## How it differs from Claude Code's own rewind
+## doesn't claude code already have rewind?
 
-[Claude Code's checkpoints](https://code.claude.com/docs/en/checkpointing) track edits made with its file tools. By their own documentation they miss most changes made by shell commands and subagents, and restoring can discard edits you made yourself. Midnight snapshots the whole project around each step, so it sees those too, and it leaves alone any file you edited.
+yep, and it's good. but [its docs](https://code.claude.com/docs/en/checkpointing) say it misses most changes made by shell commands and subagents, and going back can wipe out edits you made yourself.
 
-Other tools also record and replay agent sessions, such as [rewindx](https://pypi.org/project/rewindx/). The focus here is finding the step that broke your tests.
+midnight takes a snapshot of the project around every step, so it catches those too. and if you touched a file, it leaves that file alone.
 
-## How it works
+there are other tools that record sessions, like [rewindx](https://pypi.org/project/rewindx/). midnight is mostly about finding the step that broke things.
 
-- **Recording.** Hooks fire before and after each step. Each one stores a snapshot in a separate git store under `~/.midnight`. Your own `.git` is never touched.
-- **Credit.** A change that no running step can explain is recorded as made outside the agent, usually by you.
-- **Finding the step.** It searches by halves, so 100 changes take about 7 test runs, plus 2 to confirm. If the confirmation disagrees, it says the tests may be flaky and blames nobody.
-- **Rewinding.** Only files the agent changed are put back. Files you also edited since then are kept and listed. A rewind is itself a step, so it can be undone.
+## how it works
 
-## Limits
+- **recording:** it saves a snapshot before and after each step in `~/.midnight`. it never touches your own git history.
+- **finding the bad step:** it runs your tests on old versions of your project, cutting the search in half each time. 100 changes takes about 11 test runs, not 100. this happens in a temporary copy, not your real folder.
+- **flaky tests:** it double checks before blaming anything. if the answer changes, it tells you the tests might be flaky.
+- **going back:** it only puts back files the agent changed. if you edited one of them too, it keeps yours and tells you.
 
-- Claude Code only, and no Windows yet.
-- Files ignored by git are not recorded, nor are `.env` files, common key files, or files over 20 MB when recording first starts.
-- Likely secrets in commands and output are hidden, but this is pattern matching and can miss some. Treat `~/.midnight` as private.
-- If you save a file while a shell command is running, that change is credited to the command.
-- Rewinding undoes everything the agent did from that step on. It can't yet undo one step alone.
-- It can't undo things outside the project, such as a database change or a sent request.
-- Tests run in a temporary copy that borrows your `node_modules` or `.venv`. Tests that need other ignored files, or a database, use whatever your command points them at.
-- Costs are estimates from list prices and leave out subagents. They come from Claude Code's transcript, whose format can change.
+## stuff to know
 
-## Development
+- it only works with claude code for now. no windows yet.
+- rewinding undoes everything the agent did from that step on, not just that one step.
+- it can't undo things outside your project, like a database change or an email that got sent.
+- if you save a file while the agent is running a shell command, midnight thinks the agent did it. rewinding could undo that edit.
+- it skips files git ignores, `.env` files, common key files, and anything over 20 mb when recording first starts.
+- it tries to hide passwords and keys, but it can miss some. keep `~/.midnight` private.
+- tests that need a database will use whatever database your command points to, so be careful with that.
+- costs are estimates, and they don't count subagents.
+
+## want to help?
 
 ```bash
 git clone https://github.com/xingexu/midnight
@@ -94,4 +91,4 @@ python3 -m venv .venv
 .venv/bin/pytest
 ```
 
-MIT licensed.
+mit license, so use it however you like. just keep the license note.
