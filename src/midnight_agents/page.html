@@ -39,6 +39,10 @@ h1 i{width:16px;height:16px;border-radius:50%;box-shadow:inset -5px -2px 0 0 var
 #reply:empty,#livePanel:empty{display:none}
 #permissions article{border-top:1px solid var(--line);padding:10px 0}
 #permissions pre{margin:8px 0}
+#permissions fieldset{border:0;padding:8px 0;margin:0;min-width:0}
+#permissions legend{font-weight:600}
+#permissions label{display:block;margin:5px 0;overflow-wrap:anywhere}
+#permissions input[type=text]{width:min(480px,100%)}
 #permissions button{margin-right:8px}
 #stopTurn{color:var(--bad)}
 #receipt button{margin-left:10px}
@@ -159,6 +163,48 @@ let live={}, liveRequest=0;
 const inLive=()=>!!data&&data.id===live.id;
 const liveLabels={ready:"Ready",working:"Working",interrupting:"Interrupting…",disconnected:"Disconnected"};
 
+function permissionRow(p){
+  const row=el("article");
+  const deny=el("button","","Deny");
+  deny.onclick=()=>sendRedirect({action:"deny",ticket:p.ticket});
+  if(p.tool!=="AskUserQuestion"){
+    const allow=el("button","","Allow once");
+    allow.onclick=()=>sendRedirect({action:"allow",ticket:p.ticket});
+    row.append(el("strong","",p.tool+" · "+(p.agent||"Main agent")+" requests permission"),
+      el("pre","",p.input),allow,deny);
+    return row;
+  }
+  const fields=JSON.parse(p.input).questions.map((q,index)=>{
+    const group=el("fieldset","",el("legend","",q.question));
+    const custom=el("input");
+    custom.type="text";
+    custom.placeholder="Or type your own answer";
+    custom.maxLength=2000;
+    custom.setAttribute("aria-label","Custom answer for "+q.question);
+    const choices=q.options.map(option=>{
+      const input=el("input");
+      input.type=q.multiSelect?"checkbox":"radio";
+      input.name=p.ticket+"-"+index;
+      input.value=option.label;
+      input.onchange=()=>{custom.value=""};
+      group.append(el("label","",input," ",option.label,option.description?" — "+option.description:""));
+      return input;
+    });
+    custom.oninput=()=>choices.forEach(input=>input.checked=false);
+    group.append(custom);
+    row.append(group);
+    return ()=>[q.question,custom.value.trim()||choices.filter(c=>c.checked).map(c=>c.value).join(", ")];
+  });
+  const submit=el("button","main","Send answers");
+  submit.onclick=()=>{
+    const answers=Object.fromEntries(fields.map(read=>read()));
+    if(Object.values(answers).some(answer=>!answer))return say("Answer each question before submitting.");
+    sendRedirect({action:"answer",ticket:p.ticket,answers});
+  };
+  row.append(submit,deny);
+  return row;
+}
+
 function renderLive(){
   const working=live.phase==="working";
   $("send").textContent=working?"Interrupt & redirect":"Send";
@@ -172,13 +218,10 @@ function renderLive(){
   const tickets=live.permissions.map(p=>p.ticket).join(",");
   if(permissions.dataset.tickets!==tickets){
     permissions.dataset.tickets=tickets;
+    const existing=new Map([...permissions.children].map(row=>[row.dataset.ticket,row]));
     permissions.replaceChildren(...live.permissions.map(p=>{
-      const row=el("article","",el("strong","",p.tool+" · "+(p.agent||"Main agent")+" requests permission"),el("pre","",p.input));
-      for(const [action,title] of [["allow","Allow once"],["deny","Deny"]]){
-        const button=el("button","",title);
-        button.onclick=()=>sendRedirect({action,ticket:p.ticket});
-        row.append(button);
-      }
+      const row=existing.get(p.ticket)||permissionRow(p);
+      row.dataset.ticket=p.ticket;
       return row;
     }));
     panel.scrollTop=0;

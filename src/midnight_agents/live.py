@@ -58,15 +58,29 @@ class Live:
             if body["id"] != self.id or body["revision"] != self.revision:
                 raise RuntimeError("The conversation changed. Check its current state and retry.")
             action = body["action"]
-            if action in ("allow", "deny"):
+            if action in ("allow", "deny", "answer"):
                 item = self.pending.get(body["ticket"])
                 if not item or item[1].done() or self.phase != "working":
                     raise RuntimeError("This permission request has closed.")
-                item[1].set_result(action == "allow")
+                info, decision = item
+                if action == "deny":
+                    decision.set_result(None)
+                elif info["tool"] == "AskUserQuestion":
+                    answers = body.get("answers")
+                    questions = json.loads(info["input"])["questions"]
+                    if action != "answer" or not isinstance(answers, dict):
+                        raise RuntimeError("Answer each question before submitting.")
+                    decision.set_result({"answers": {
+                        q["question"]: self.message(answers[q["question"]]) for q in questions
+                    }})
+                elif action == "allow":
+                    decision.set_result({})
+                else:
+                    raise ValueError
             elif action == "send" and self.phase == "ready":
-                self.start(self.message(body))
+                self.start(self.message(body["message"]))
             elif action in ("stop", "redirect") and self.phase == "working":
-                message = self.message(body) if action == "redirect" else None
+                message = self.message(body["message"]) if action == "redirect" else None
                 self.phase = "interrupting"
                 self.close_requests()
                 self.change = asyncio.create_task(self.interrupt(message))
@@ -78,8 +92,7 @@ class Live:
                 "permissions": [info for info, future in self.pending.values() if not future.done()]}
 
     @staticmethod
-    def message(body):
-        message = body["message"]
+    def message(message):
         if not isinstance(message, str) or not 1 <= len(message.strip()) <= 2000:
             raise ValueError
         if store.clean(message) != message:
@@ -89,7 +102,7 @@ class Live:
     def close_requests(self):
         for _, future in self.pending.values():
             if not future.done():
-                future.set_result(False)
+                future.set_result(None)
 
     async def capture(self, event, tool_id, context):
         # /clear rotates Claude's session ID. Keep one timeline per live dashboard.
@@ -111,8 +124,9 @@ class Live:
         self.pending[ticket] = ({"ticket": ticket, "tool": tool, "input": detail,
                                  "agent": context.agent_id}, decision)
         try:
-            if await decision:
-                return PermissionResultAllow(updated_input=inputs)
+            update = await decision
+            if update is not None:
+                return PermissionResultAllow(updated_input={**inputs, **update})
             reason = "Permission declined in Midnight."
             await asyncio.to_thread(deny, self.id, context.tool_use_id, reason)
             return PermissionResultDeny(message=reason)

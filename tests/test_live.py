@@ -120,3 +120,19 @@ def test_reset_keeps_the_dashboard_timeline(agent):
         assert agent.steps()[-1]["summary"] == "After clear"
 
     asyncio.run(run())
+
+
+def test_questions_require_answers_and_preserve_choices(agent):
+    async def run():
+        live = Live(Client())
+        live.phase = "working"
+        inputs = {"questions": [{"question": "Which?", "options": [{"label": "A"}, {"label": "B"}]}]}
+        pending = asyncio.create_task(live.permission("AskUserQuestion", inputs, sdk.ToolPermissionContext()))
+        await asyncio.sleep(0)
+        request = dict(id=live.id, revision=0, ticket=next(iter(live.pending)))
+        with pytest.raises(RuntimeError):
+            await live.dispatch(dict(request, action="allow"))
+        await live.dispatch(dict(request, action="answer", answers={"Which?": "B"}))
+        assert (await pending).updated_input == {**inputs, "answers": {"Which?": "B"}}
+
+    asyncio.run(run())
