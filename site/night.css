@@ -20,7 +20,7 @@ body {
   overflow-x: clip;
   color-scheme: dark;
 }
-#street, body::after {
+#skyline, #weather, body::after {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -28,10 +28,11 @@ body {
   z-index: -1;
   pointer-events: none;
 }
+#weather { mix-blend-mode: screen }
 body::after {
   content: "";
-  background: radial-gradient(ellipse 33% 36% at 50% 43%, #04050af5, transparent),
-    linear-gradient(#04050a99, transparent 25%, transparent 78%, #04050adc);
+  background: radial-gradient(ellipse 35% 32% at 50% 33%, #02030af5 6%, #040512aa 45%, transparent),
+    linear-gradient(#010209ad, transparent 26%, transparent 78%, #010209e8);
 }
 #demo button { margin-bottom: 6px }
 #review pre { white-space: pre-wrap }
@@ -46,16 +47,33 @@ header, footer {
 }
 footer {
   bottom: 0;
+  align-items: center;
+  gap: 8px;
   justify-content: space-between;
   color: #c2c6de;
   font-size: clamp(10px, 1vw, 13px);
+}
+#motion {
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 10px;
+}
+#motion:hover { text-decoration: underline }
+@media (max-width: 480px) {
+  footer span { display: none }
+}
+@media (prefers-reduced-motion: reduce) {
+  main h1 { transform: none }
 }
 a { color: inherit; text-underline-offset: 4px }
 header a { text-decoration: none }
 a:hover { text-decoration: underline }
 main {
   position: absolute;
-  top: 43%;
+  top: 32%;
   transform: translateY(-50%);
   width: 100%;
   text-align: center;
@@ -63,7 +81,7 @@ main {
 }
 h1, h2 {
   margin: 0;
-  font: normal min(23vw, 20svh)/1 Instrument, serif;
+  font: normal min(23vw, 18svh)/1 Instrument, serif;
   letter-spacing: -.045em;
 }
 h1 { width: fit-content; margin: auto; transform: perspective(700px) rotateY(var(--tilt, 0deg)) }
@@ -118,4 +136,9 @@ input { width: 100%; display: block }
 @media (max-width: 380px), (max-height: 540px) {
   .actions button { font-size: 12px; padding: 11px 14px }
   h1 { font-size: min(23vw, 96px) }
+}
+
+@media (max-height: 670px) {
+  main { top: 36% }
+  main p { margin: 12px auto 18px }
 }

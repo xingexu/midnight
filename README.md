@@ -131,4 +131,4 @@ mit license, so use it however you like. just keep the license note.
 
 run `python3 -m http.server 3000 --bind 127.0.0.1 --directory site` from this checkout and visit http://127.0.0.1:3000. the redirect demo runs entirely in your browser.
 
-the homepage renders an [Unsplash night street photograph](https://images.unsplash.com/photo-1519608487953-e999c86e7455) as ASCII characters. the [Unsplash license](https://unsplash.com/license) covers the photograph.
+the homepage renders an [Unsplash photograph of the Toronto skyline](https://images.unsplash.com/photo-1507992781348-310259076fe0) as ASCII characters. the [Unsplash license](https://unsplash.com/license) covers the photograph.

@@ -7,11 +7,12 @@
   <title>Midnight — A local timeline for Claude Code</title>
   <meta name="description" content="Watch Claude Code work, redirect a live response and rewind the step that broke your tests.">
   <link rel="stylesheet" href="night.css">
-  <script defer src="street.js"></script>
+  <script defer src="skyline.js"></script>
   <script defer src="night.js"></script>
 </head>
 <body>
-  <canvas id="street" aria-hidden="true"></canvas>
+  <canvas id="skyline" aria-hidden="true"></canvas>
+  <canvas id="weather" aria-hidden="true"></canvas>
   <header>
     <a href="https://github.com/xingexu/midnight#readme">Docs ↗</a>
     <a href="https://github.com/xingexu/midnight">GitHub ↗</a>
@@ -26,6 +27,7 @@
   </main>
   <footer>
     <span>Local-first · Open source</span>
+    <button id="motion" hidden>Pause rain</button>
     <time></time>
   </footer>
   <dialog id="setup" aria-labelledby="setup-title">
