@@ -68,6 +68,12 @@ h1 i{width:16px;height:16px;border-radius:50%;box-shadow:inset -5px -2px 0 0 var
 #key{display:flex;gap:16px;color:var(--soft);font-size:12px;flex-wrap:wrap}
 #key span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;background:var(--c)}
 main{flex:1;min-height:200px;display:grid;grid-template-columns:minmax(260px,380px) 1fr}
+#stepSearch{display:flex;align-items:center;gap:5px;padding:6px 10px 0;border-right:1px solid var(--line)}
+#stepQuery{flex:1;width:0}
+#stepSearch button{padding:6px 9px}
+#stepCount{font:12px var(--mono);color:var(--soft)}
+#list li.hit .n{color:var(--orange);font-weight:700;text-decoration:underline}
+#excerpt{overflow-wrap:anywhere;background:var(--pick);padding:8px 10px;margin-top:12px;font:13px/1.5 var(--mono);border-radius:6px}
 #history{display:flex;flex-direction:column;min-height:0}
 #jumps{display:flex;gap:6px;padding:6px 10px;border-right:1px solid var(--line);flex-wrap:wrap}
 #jumps button{padding:4px 8px;font-size:13px}
@@ -150,6 +156,12 @@ dialog p:last-child{display:flex;justify-content:flex-end;gap:8px;margin:20px 0 
 <div id="verdict" role="status"></div>
 <main>
   <div id="history">
+    <div id="stepSearch" role="search" aria-label="Timeline">
+      <input id="stepQuery" type="text" aria-label="Search timeline" placeholder="Find in timeline  /" autocomplete="off" maxlength="200" title="Find a file, tool, prompt, reply, or #step">
+      <span id="stepCount" role="status"></span>
+      <button id="prevHit" aria-label="Previous match" title="Previous match (Shift+Enter)" hidden>↑</button>
+      <button id="nextHit" aria-label="Next match" title="Next match (Enter)" hidden>↓</button>
+    </div>
     <div id="jumps" hidden>
       <button id="nextIssue">Next failure</button>
       <button id="latest">Latest step</button>
@@ -474,12 +486,13 @@ async function load(id,seq,poll=false){
     return;
   }
   if(!same){
+    $("stepQuery").value="";
     $("instruction").value=drafts.get(id)||"";
     $("error").textContent="";
     for(const card of $("agents").querySelectorAll("button"))card.setAttribute("aria-pressed",String(card.dataset.id===id));
     say();$("test").value=fresh.test||""}
   const previous=data?.steps[at];
-  const follow=same&&at===data.steps.length-1;
+  const follow=same&&at===data.steps.length-1&&!$("stepQuery").value.trim();
   data=fresh;
   if(!same){
     $("toggleTests").hidden=!inLive();
@@ -497,6 +510,7 @@ async function load(id,seq,poll=false){
   $("list").replaceChildren(...data.steps.map((s,i)=>{
     const c=el("span","c"); if(s.files.length)c.append(el("span","add","+"+s.files.reduce((n,f)=>n+f.added,0))," ",el("span","del","−"+s.files.reduce((n,f)=>n+f.removed,0)));
     const li=el("li",s.kind+(s.state==="failed"?" bad":""),el("span","n",s.state==="running"?"…":s.seq),el("span","t",s.agent_id?el("span","agent",s.agent_id.slice(0,8)):null,label(s)),c);li.onclick=()=>go(i);return li}));
+  searchSteps();
   failures=data.steps.flatMap((step,index)=>{
     // Represent a failing snapshot once, including a broken starting state.
     const failingSnapshot=step.passed===false&&(index===0||step.files.length>0);
@@ -510,6 +524,68 @@ async function load(id,seq,poll=false){
   const want=seq!=null?data.steps.findIndex(s=>s.seq===seq):same&&!follow?data.steps.findIndex(s=>s.id===previous?.id):data.steps.length-1;
   await go(Math.max(0,Math.min(want,data.steps.length-1)))}
 const stamp=d=>JSON.stringify([d.id,d.ended_at,d.tokens,d.steps.map(s=>[s.id,s.seq,s.state,s.kind==="prompt"?s.output:null])]);
+
+const queryField=$("stepQuery");
+const hits=new Map();
+
+function searchSteps(){
+  hits.clear();
+  const query=queryField.value.trim();
+  // Match against the original text because case conversion can change its length.
+  const literal=query.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+  const pattern=new RegExp(literal,"iu");
+  const byNumber=/^#[0-9]+$/.test(query);
+  data.steps.forEach((step,index)=>{
+    if(query){
+      const fields=byNumber?["#"+step.seq]:
+        [label(step),step.agent_id,...step.files.map(f=>f.path),step.input,step.output];
+      for(const field of fields){
+        if(!field||(byNumber&&field!==query))continue;
+        const match=pattern.exec(field);
+        if(!match)continue;
+        hits.set(index,{field,offset:match.index,length:match[0].length});
+        break;
+      }
+    }
+    $("list").children[index].classList.toggle("hit",hits.has(index));
+  });
+  $("prevHit").hidden=$("nextHit").hidden=!hits.size;
+  showMatch();
+}
+
+function showMatch(){
+  const hit=hits.get(at);
+  const position=hit?[...hits.keys()].indexOf(at)+1:0;
+  $("stepCount").textContent=!queryField.value.trim()?"":hit?position+"/"+hits.size:hits.size+" found";
+  $("excerpt")?.remove();
+  if(!hit||!$("top"))return;
+  const {field,offset,length}=hit;
+  const start=Math.max(0,offset-54), end=offset+length;
+  const excerpt=el("div","",start?"…":"",field.slice(start,offset),
+    el("mark","",field.slice(offset,end)),field.slice(end,end+70),end+70<field.length?"…":"");
+  excerpt.id="excerpt";
+  $("top").after(excerpt);
+}
+
+function jumpMatch(backwards){
+  if(!hits.size)return;
+  const indices=[...hits.keys()];
+  if(backwards)indices.reverse();
+  go(indices.find(i=>backwards?i<at:i>at)??indices[0]);
+}
+
+queryField.oninput=searchSteps;
+queryField.onkeydown=e=>{
+  if(e.isComposing)return;
+  if(e.key==="Enter")jumpMatch(e.shiftKey);
+  if(e.key==="Escape"){
+    queryField.value="";
+    searchSteps();
+    queryField.blur();
+  }
+};
+$("prevHit").onclick=()=>jumpMatch(true);
+$("nextHit").onclick=()=>jumpMatch(false);
 
 let look=0;
 let failures=[];
@@ -554,6 +630,7 @@ async function go(i){
   let input=s.input; try{const j=JSON.parse(input);input=j.command||JSON.stringify(j,null,2)}catch{}
   text(s.kind==="prompt"?"Prompt":"What it was asked to do",input,!s.files.length); text("Result",s.output,!s.files.length);
   $("detail").replaceChildren(...parts); $("detail").scrollTop=0;
+  showMatch();
   if(!s.files.length)return;
   const mine=++look;
   try{const d=await api(`diff?id=${encodeURIComponent(data.id)}&step=${s.seq}`);if(mine===look&&at===i)drawDiff(diff,d)}catch(e){diff.append(el("p","meta",e.message))}}
@@ -618,6 +695,12 @@ $("redirect").onsubmit=e=>{
 };
 $("session").onchange=e=>selectSession(e.target.value); $("slide").oninput=e=>go(+e.target.value);
 addEventListener("keydown",e=>{if(/INPUT|SELECT|BUTTON|SUMMARY/.test(e.target.tagName)||$("ask").open||!data)return;
+  if(e.key==="/"&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
+    e.preventDefault();
+    queryField.focus();
+    queryField.select();
+    return;
+  }
   const d={ArrowDown:1,ArrowRight:1,ArrowUp:-1,ArrowLeft:-1}[e.key];if(d&&data.steps[at+d]){e.preventDefault();go(at+d)}});
 async function start(){
   try{
