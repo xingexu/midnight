@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#04050a">
+  <title>Midnight — A local timeline for Claude Code</title>
+  <meta name="description" content="Watch Claude Code work, redirect a live response and rewind the step that broke your tests.">
+  <link rel="stylesheet" href="night.css">
+  <script defer src="night.js"></script>
+</head>
+<body>
+  <header>
+    <a href="https://github.com/xingexu/midnight#readme">Docs ↗</a>
+    <a href="https://github.com/xingexu/midnight">GitHub ↗</a>
+  </header>
+  <main>
+    <h1>Midnight</h1>
+    <p>Watch, redirect, and rewind<br> your Claude Code agents.</p>
+    <div class="actions">
+      <button data-open="setup" class="primary">Get started <span aria-hidden="true">→</span></button>
+      <button data-open="demo">Try demo</button>
+    </div>
+  </main>
+  <footer>
+    <span>Local-first · Open source</span>
+    <time></time>
+  </footer>
+  <dialog id="setup" aria-labelledby="setup-title">
+    <button class="close" aria-label="Close">×</button>
+    <h2 id="setup-title">Get started</h2>
+    <p>Use macOS or Linux with Python 3.10+, Git and <a href="https://pipx.pypa.io/stable/installation/">pipx</a>.</p>
+    <h3>Install Midnight with live controls</h3>
+    <div class="command"><code>pipx install 'midnight-agents[live] @ git+https://github.com/xingexu/midnight'</code><button>Copy</button></div>
+    <h3>Start a new conversation in your project</h3>
+    <div class="command"><code>midnight live</code><button>Copy</button></div>
+    <p>Use your Claude credentials. Your timeline stays local. Claude sends prompts and context to your model provider.</p>
+    <a href="https://github.com/xingexu/midnight#use-it-on-your-own-stuff">Track regular Claude Code sessions ↗</a>
+  </dialog>
+  <dialog id="demo" aria-labelledby="demo-title">
+    <button class="close" aria-label="Close">×</button>
+    <h2 id="demo-title">Live redirect</h2>
+    <p>Interactive simulation · shop / checkout</p>
+    <ol aria-live="polite"></ol>
+    <form>
+      <label for="prompt">Replacement prompt</label>
+      <input id="prompt" required maxlength="300" value="Stop editing. Run the checkout tests first.">
+      <button class="primary">Interrupt &amp; redirect</button>
+    </form>
+    <button id="reset" hidden>Replay demo</button>
+  </dialog>
+</body>
+</html>

@@ -154,3 +154,25 @@ def test_full_reply_survives_redaction_in_dashboard_and_history(agent):
         assert agent.steps()[-1]["output"] == (await live.dispatch())["reply"]
 
     asyncio.run(run())
+
+
+def test_stop_preserves_partial_reply_without_sdk_diagnostic(agent):
+    class InterruptedClient(Client):
+        async def receive_messages(self):
+            await self.interrupted.wait()
+            yield sdk.ResultMessage(subtype="error_during_execution", duration_ms=1,
+                                    duration_api_ms=1, is_error=True, num_turns=1,
+                                    session_id=agent.session, errors=["[ede_diagnostic] result_type=user"])
+
+    async def run():
+        live = Live(InterruptedClient())
+        live.id = agent.session
+        agent.fire("UserPromptSubmit", prompt="Plan")
+        await live.dispatch(dict(id=live.id, revision=0, action="send", message="Plan"))
+        live.reply = "Partial"
+        await live.dispatch(dict(id=live.id, revision=1, action="stop"))
+        await live.change
+        assert live.phase == "ready" and not live.error
+        assert agent.steps()[0]["output"] == "Partial\n[Interrupted]"
+
+    asyncio.run(run())

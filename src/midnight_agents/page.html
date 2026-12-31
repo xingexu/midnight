@@ -23,6 +23,8 @@ input[type=text],select{background:var(--panel);border:1px solid var(--line);bor
 header{display:flex;gap:14px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 h1{font-size:15px;margin:0;display:flex;gap:8px;align-items:center}
 h1 i{width:16px;height:16px;border-radius:50%;box-shadow:inset -5px -2px 0 0 var(--orange)}
+#session{max-width:min(100%,360px)}
+#search{max-width:100%;width:160px}
 #agents{display:flex;gap:10px;padding:12px 20px;overflow:auto;flex:none}
 #agents button{width:230px;flex:none;text-align:left;padding:10px 12px}
 #agents button[aria-pressed=true]{border-color:var(--orange);background:var(--pick)}
@@ -103,6 +105,8 @@ dialog p:last-child{display:flex;justify-content:flex-end;gap:8px;margin:20px 0 
 <header>
   <h1><i></i>Midnight</h1>
 
+  <input type="text" id="search" aria-label="Filter open sessions" placeholder="Filter open sessions" autocomplete="off">
+  <button id="attention" class="main" hidden></button>
   <select id="session" aria-label="Session"></select>
   <span id="connection" role="status"></span>
   <span id="error" role="alert"></span>
@@ -197,13 +201,20 @@ function permissionRow(p){
     row.append(group);
     return ()=>[q.question,custom.value.trim()||choices.filter(c=>c.checked).map(c=>c.value).join(", ")];
   });
+  const warning=el("div","meta");
+  warning.setAttribute("role","alert");
+  row.oninput=()=>{warning.textContent=""};
   const submit=el("button","main","Send answers");
   submit.onclick=()=>{
     const answers=Object.fromEntries(fields.map(read=>read()));
-    if(Object.values(answers).some(answer=>!answer))return say("Answer each question before submitting.");
+    if(Object.values(answers).some(answer=>!answer)){
+      warning.textContent="Answer each question before submitting.";
+      return;
+    }
+    warning.textContent="";
     sendRedirect({action:"answer",ticket:p.ticket,answers});
   };
-  row.append(submit,deny);
+  row.append(warning,submit,deny);
   return row;
 }
 
@@ -238,11 +249,56 @@ async function pollLive(){
     const fresh=await api("live");
     if(mine!==liveRequest)return;
     live=fresh;
+    updateAttention();
     if(inLive())renderLive();
   }catch(e){$("connection").textContent=e.message}
 }
 
 let sending=false, roster="", refreshing=false;
+
+function updateAttention(){
+  const count=live.permissions?.length||0;
+  $("attention").hidden=!count;
+  $("attention").textContent="Review requests ("+count+")";
+  document.title=count?"("+count+") Claude needs input · Midnight":"Midnight";
+}
+
+$("attention").onclick=async()=>{
+  if($("session").disabled||sending)return;
+  if(!inLive())await selectSession(live.id);
+  if(inLive()){
+    $("livePanel").scrollTop=0;
+    const first=$("permissions").firstElementChild;
+    if(!first)return;
+    const target=first.querySelector("input,button");
+    if(target.getBoundingClientRect().bottom>$("livePanel").getBoundingClientRect().bottom){
+      first.tabIndex=-1;
+      first.focus({preventScroll:true});
+      $("livePanel").scrollIntoView({block:"nearest"});
+    }else{
+      target.focus();
+    }
+  }
+};
+
+function filterCards(){
+  const query=$("search").value.trim().toLowerCase();
+  const cards=$("agents").querySelectorAll("button");
+  let matches=0;
+  for(const card of cards){
+    card.hidden=!card.title.toLowerCase().includes(query);
+    if(!card.hidden)matches++;
+  }
+  $("noMatches").hidden=!!matches;
+}
+
+$("search").oninput=filterCards;
+$("search").onkeydown=e=>{
+  if(e.key==="Escape"){
+    $("search").value="";
+    filterCards();
+  }
+};
 
 function showSessions(all){
   const selected=$("session").value;
@@ -279,7 +335,13 @@ function showSessions(all){
   $("session").replaceChildren(...options);
   $("session").value=id||"";
   $("agents").hidden=!cards.length;
-  $("agents").replaceChildren(...cards);
+  $("search").hidden=!cards.length;
+  const empty=el("span","meta","No matching open sessions");
+  empty.id="noMatches";
+  const focused=document.activeElement?.dataset.id;
+  $("agents").replaceChildren(...cards,empty);
+  filterCards();
+  if(focused)cards.find(card=>card.dataset.id===focused)?.focus({preventScroll:true});
 }
 
 function showTests(show){
@@ -326,6 +388,7 @@ async function sendRedirect(body){
       ++liveRequest;
       const action=body.action||(live.phase==="working"?"redirect":"send");
       live=await api("live",{id,revision:live.revision,...body,action});
+      updateAttention();
     }else{
       await api("redirect",{id,...body});
     }
@@ -388,7 +451,7 @@ async function load(id,seq,poll=false){
   if(!same){
     $("instruction").value=drafts.get(id)||"";
     $("error").textContent="";
-    for(const card of $("agents").children)card.setAttribute("aria-pressed",String(card.dataset.id===id));
+    for(const card of $("agents").querySelectorAll("button"))card.setAttribute("aria-pressed",String(card.dataset.id===id));
     say();$("test").value=fresh.test||""}
   const previous=data?.steps[at];
   const follow=same&&at===data.steps.length-1;
@@ -517,6 +580,7 @@ addEventListener("keydown",e=>{if(/INPUT|SELECT|BUTTON|SUMMARY/.test(e.target.ta
 async function start(){
   try{
     live=await api("live");
+    updateAttention();
     await refresh();
     setInterval(refresh,3000);
     if(live.id)setInterval(pollLive,600);

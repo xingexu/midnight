@@ -71,6 +71,8 @@ this opens a local dashboard and starts a fresh claude agent sdk session. it use
 - when claude requests permission, review the tool and inputs and choose **allow once** or **deny**. midnight declines requests it can't display in full, including inputs that trigger secret masking or exceed 8,000 characters.
 - **reference step** inserts a step summary into your draft for you to edit before sending.
 
+filter open sessions by project, path, session id, prompt title or running tool. press escape in the filter to clear it. **review requests** jumps back to pending live permissions and questions from any session.
+
 keep the terminal running. ctrl+c closes the session. use the link from that terminal for live controls.
 
 ## steer an existing session
@@ -122,3 +124,7 @@ python3 -m venv .venv
 ```
 
 mit license, so use it however you like. just keep the license note.
+
+## preview the homepage
+
+run `python3 -m http.server 3000 --bind 127.0.0.1 --directory site` from this checkout and visit http://127.0.0.1:3000. the redirect demo runs entirely in your browser.

@@ -170,6 +170,11 @@ class Live:
                     if not matches:
                         self.reply = ""
                         continue
+                    # The SDK can report a user interruption as an error with
+                    # only internal diagnostics. Keep the partial reply instead.
+                    if event.is_error and self.phase == "interrupting" and not event.result:
+                        if all(line.startswith("[ede_diagnostic]") for line in event.errors or []):
+                            break
                     if event.is_error:
                         self.error = store.clean(event.result or event.errors or event.subtype)
                     elif event.result:
