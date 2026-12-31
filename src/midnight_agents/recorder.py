@@ -205,10 +205,7 @@ def redirect(recorder: Recorder) -> dict | None:
     if name == "Stop":
         return {"decision": "block", "reason": message}
     if name == "PreToolUse":
-        # A denied call may never get a PostToolUse. Close only this step.
-        db.execute(f"""UPDATE steps SET state = 'stopped', ended_at = ?, output = ?, seq = {store.NEXT}
-                       WHERE session_id = ? AND tool_use_id = ? AND state = 'running'""",
-                   (time.time(), message, recorder.id, recorder.id, event.get("tool_use_id")))
+        store.deny_tool(db, recorder.id, event.get("tool_use_id"), message)
         return {"hookSpecificOutput": {"hookEventName": name, "permissionDecision": "deny",
                                        "permissionDecisionReason": message}}
     return {"hookSpecificOutput": {"hookEventName": name, "additionalContext": message}}

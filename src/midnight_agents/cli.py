@@ -189,6 +189,13 @@ def cmd_open(args) -> int:
     return serve(args.port, not args.no_browser)
 
 
+def cmd_live(args) -> int:
+    import asyncio
+    from .live import launch
+    asyncio.run(launch(args.port, not args.no_browser))
+    return 0
+
+
 def cmd_demo(args) -> int:
     from .demo import build
     root = Path(args.folder).resolve()
@@ -215,9 +222,10 @@ def parser() -> argparse.ArgumentParser:
     for name, run, text in (("install", cmd_install, "start recording Claude Code in this project"),
                             ("uninstall", cmd_uninstall, "stop recording")):
         add(name, run, text, session=False).add_argument("--everywhere", action="store_true", help="for all projects")
-    opened = add("open", cmd_open, "open the timeline in your browser", session=False)
-    opened.add_argument("--port", type=int, default=0)
-    opened.add_argument("--no-browser", action="store_true")
+    for opened in (add("open", cmd_open, "open the timeline in your browser", session=False),
+                   add("live", cmd_live, "start an interactive Claude session in your browser", session=False)):
+        opened.add_argument("--port", type=int, default=0)
+        opened.add_argument("--no-browser", action="store_true")
     add("demo", cmd_demo, "make a small broken app to try this on", session=False).add_argument(
         "folder", nargs="?", default="midnight-demo")
     add("sessions", cmd_sessions, "list recorded sessions", session=False)

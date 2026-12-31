@@ -34,6 +34,13 @@ h1 i{width:16px;height:16px;border-radius:50%;box-shadow:inset -5px -2px 0 0 var
 #redirect input{flex:1 1 240px}
 #target{font-weight:600;overflow-wrap:anywhere}
 #receipt,#error{overflow-wrap:anywhere}
+#livePanel{max-height:27vh;overflow:auto;margin-top:8px}
+#reply{padding:10px 12px;border-left:3px solid var(--orange);background:var(--bg)}
+#reply:empty,#livePanel:empty{display:none}
+#permissions article{border-top:1px solid var(--line);padding:10px 0}
+#permissions pre{margin:8px 0}
+#permissions button{margin-right:8px}
+#stopTurn{color:var(--bad)}
 #receipt button{margin-left:10px}
 #connection:empty,#error:empty{display:none}
 #connection,#error{color:var(--bad)}
@@ -44,6 +51,7 @@ h1 i{width:16px;height:16px;border-radius:50%;box-shadow:inset -5px -2px 0 0 var
 #finder input{flex:1 1 220px;max-width:420px;font-family:var(--mono);font-size:13px}
 #finder label{font-weight:600}
 #verdict{padding:10px 20px 0;min-height:32px;overflow-wrap:anywhere}
+#verdict:empty{display:none}
 #verdict b{color:var(--bad)}
 #deck{padding:8px 20px 12px;border-bottom:1px solid var(--line)}
 #bars{display:flex;align-items:flex-end;gap:2px;height:64px}
@@ -53,7 +61,7 @@ h1 i{width:16px;height:16px;border-radius:50%;box-shadow:inset -5px -2px 0 0 var
 #slide{width:100%;margin:8px 0 0;accent-color:var(--orange)}
 #key{display:flex;gap:16px;color:var(--soft);font-size:12px;flex-wrap:wrap}
 #key span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;background:var(--c)}
-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(260px,380px) 1fr}
+main{flex:1;min-height:200px;display:grid;grid-template-columns:minmax(260px,380px) 1fr}
 #list{overflow:auto;border-right:1px solid var(--line);margin:0;padding:6px 0;list-style:none}
 #list li{display:grid;grid-template-columns:34px 1fr auto;gap:8px;padding:6px 14px 6px 8px;cursor:pointer;border-left:3px solid transparent}
 #list li:hover{background:var(--panel)}
@@ -95,6 +103,7 @@ dialog p:last-child{display:flex;justify-content:flex-end;gap:8px;margin:20px 0 
   <span id="connection" role="status"></span>
   <span id="error" role="alert"></span>
   <span id="totals"></span>
+  <button id="toggleTests" aria-expanded="false" hidden>Show tests</button>
 </header>
 <div id="empty" hidden></div>
 <div id="app" hidden style="display:contents">
@@ -104,22 +113,30 @@ dialog p:last-child{display:flex;justify-content:flex-end;gap:8px;margin:20px 0 
     <label id="target" for="instruction"></label>
     <input type="text" id="instruction" maxlength="2000" required autocomplete="off" placeholder="Give the main agent a new direction…">
     <button class="main" id="send">Queue redirect</button>
+    <button type="button" id="stopTurn" hidden>Stop turn</button>
   </form>
   <div id="receipt" role="status" class="meta"></div>
+  <div id="livePanel" hidden>
+    <div id="permissions"></div>
+    <pre id="reply"></pre>
+  </div>
 </section>
+<div id="tests">
 <form id="finder">
   <label for="test">What broke my tests?</label>
   <input type="text" id="test" placeholder="pytest -q" autocomplete="off" spellcheck="false">
   <button class="main" id="find">Find the step</button>
   <button type="button" id="every" title="Slower: runs the tests on every version">Test every step</button>
 </form>
-<div id="verdict" role="status"></div>
+
 <section id="deck">
   <div id="bars"></div>
   <input type="range" id="slide" min="0" value="0" aria-label="Move through the session">
   <div id="key"><span style="--c:var(--good)">Tests pass</span><span style="--c:var(--bad)">Tests fail</span><span style="--c:var(--idle)">Not tested</span>
   <span style="--c:transparent">Taller means more lines changed</span></div>
 </section>
+</div>
+<div id="verdict" role="status"></div>
 <main><ol id="list"></ol><section id="detail"></section></main>
 </div>
 <dialog id="ask"></dialog>
@@ -138,6 +155,48 @@ const size=s=>s.files.reduce((n,f)=>n+f.added+f.removed,0);
 const say=(...x)=>$("verdict").replaceChildren(...x);
 
 const drafts=new Map();
+let live={}, liveRequest=0;
+const inLive=()=>!!data&&data.id===live.id;
+const liveLabels={ready:"Ready",working:"Working",interrupting:"Interrupting…",disconnected:"Disconnected"};
+
+function renderLive(){
+  const working=live.phase==="working";
+  $("send").textContent=working?"Interrupt & redirect":"Send";
+  $("send").disabled=sending||(!working&&live.phase!=="ready");
+  $("stopTurn").hidden=!working;
+  $("stopTurn").disabled=sending;
+  $("receipt").textContent=["Live Claude",liveLabels[live.phase],live.error].filter(Boolean).join(" · ");
+  const panel=$("livePanel"), permissions=$("permissions");
+  const follow=panel.scrollHeight-panel.scrollTop-panel.clientHeight<24;
+  if($("reply").textContent!==live.reply)$("reply").textContent=live.reply;
+  const tickets=live.permissions.map(p=>p.ticket).join(",");
+  if(permissions.dataset.tickets!==tickets){
+    permissions.dataset.tickets=tickets;
+    permissions.replaceChildren(...live.permissions.map(p=>{
+      const row=el("article","",el("strong","",p.tool+" · "+(p.agent||"Main agent")+" requests permission"),el("pre","",p.input));
+      for(const [action,title] of [["allow","Allow once"],["deny","Deny"]]){
+        const button=el("button","",title);
+        button.onclick=()=>sendRedirect({action,ticket:p.ticket});
+        row.append(button);
+      }
+      return row;
+    }));
+    panel.scrollTop=0;
+  }
+  if(!tickets&&follow)panel.scrollTop=panel.scrollHeight;
+}
+
+async function pollLive(){
+  if(sending||document.hidden||!live.id)return;
+  const mine=++liveRequest;
+  try{
+    const fresh=await api("live");
+    if(mine!==liveRequest)return;
+    live=fresh;
+    if(inLive())renderLive();
+  }catch(e){$("connection").textContent=e.message}
+}
+
 let sending=false, roster="", refreshing=false;
 
 function showSessions(all){
@@ -153,11 +212,11 @@ function showSessions(all){
     data=null;
     $("totals").textContent="";
   }
-  const id=all.some(s=>s.id===selected)?selected:all[0]?.id;
+  const id=all.some(s=>s.id===selected)?selected:all.find(s=>s.id===live.id)?.id||all[0]?.id;
   const cards=[], options=[];
   for(const s of all){
     const title=s.project+" · "+s.id.slice(0,8);
-    const status=s.ended_at?"Ended":s.running?s.running+" running":"Open";
+    const status=s.id===live.id?"Live Claude":s.ended_at?"Ended":s.running?s.running+" running":"Open";
     const option=el("option","",title+" · "+(s.title||"Untitled")+" ("+status+")");
     option.value=s.id;
     options.push(option);
@@ -178,13 +237,26 @@ function showSessions(all){
   $("agents").replaceChildren(...cards);
 }
 
+function showTests(show){
+  $("tests").hidden=!show;
+  $("toggleTests").textContent=show?"Hide tests":"Show tests";
+  $("toggleTests").setAttribute("aria-expanded",String(show));
+}
+$("toggleTests").onclick=()=>showTests($("tests").hidden);
+
 function renderRedirect(){
-  const r=data.redirect, pending=r?.status==="queued";
+  const r=data.redirect, pending=!inLive()&&r?.status==="queued";
+  $("livePanel").hidden=!inLive();
+  $("stopTurn").hidden=!inLive()||live.phase!=="working";
+  $("instruction").placeholder=inLive()?"Message Claude…":"Give the main agent a new direction…";
   $("steer").hidden=!!data.ended_at&&!r;
   $("redirect").hidden=!!data.ended_at||pending;
   $("target").textContent=data.project+" · "+data.id.slice(0,8);
   $("target").title=data.root+" · "+data.id;
-  $("send").disabled=$("instruction").disabled=sending;
+  $("instruction").disabled=sending;
+  if(inLive())return renderLive();
+  $("send").textContent="Queue redirect";
+  $("send").disabled=sending;
   const hint="At the next main-agent hook. A proposed tool call will be blocked. Running tools can finish.";
   const receipt=$("receipt");
   if(!r){receipt.textContent=hint;return}
@@ -205,7 +277,13 @@ async function sendRedirect(body){
   sending=true;
   renderRedirect();
   try{
-    await api("redirect",{id,...body});
+    if(inLive()){
+      ++liveRequest;
+      const action=body.action||(live.phase==="working"?"redirect":"send");
+      live=await api("live",{id,revision:live.revision,...body,action});
+    }else{
+      await api("redirect",{id,...body});
+    }
     if(body.message){
       drafts.delete(id);
       if(data?.id===id)$("instruction").value="";
@@ -270,6 +348,10 @@ async function load(id,seq,poll=false){
   const previous=data?.steps[at];
   const follow=same&&at===data.steps.length-1;
   data=fresh;
+  if(!same){
+    $("toggleTests").hidden=!inLive();
+    showTests(!inLive());
+  }
   $("app").hidden=false;
   version=stamp(fresh);
   renderRedirect();
@@ -285,7 +367,7 @@ async function load(id,seq,poll=false){
   $("slide").max=Math.max(0,data.steps.length-1);
   const want=seq!=null?data.steps.findIndex(s=>s.seq===seq):same&&!follow?data.steps.findIndex(s=>s.id===previous?.id):data.steps.length-1;
   await go(Math.max(0,Math.min(want,data.steps.length-1)))}
-const stamp=d=>JSON.stringify([d.id,d.ended_at,d.tokens,d.steps.map(s=>[s.id,s.seq,s.state])]);
+const stamp=d=>JSON.stringify([d.id,d.ended_at,d.tokens,d.steps.map(s=>[s.id,s.seq,s.state,s.kind==="prompt"?s.output:null])]);
 
 let look=0;
 async function go(i){
@@ -301,6 +383,20 @@ async function go(i){
   const facts=[s.state==="running"?"Running":"Step "+s.seq,new Date(s.started_at*1000).toLocaleTimeString(),took!=null?(took<10?took.toFixed(1):Math.round(took))+" s":null,
     s.state==="failed"?"failed":s.state==="stopped"?"refused or interrupted":null,s.agent_id?"subagent "+s.agent_id:null,money(s.cost)&&"about "+money(s.cost)].filter(Boolean).join(" · ");
   const top=el("div"); top.id="top"; top.append(el("div","",el("h2","",label(s)),el("p","meta",facts)));
+  if(!data.ended_at){
+    const reference=el("button","","Reference step");
+    reference.onclick=()=>{
+      if($("redirect").hidden)return say("Cancel the pending redirect first.");
+      const field=$("instruction");
+      const context=(s.state==="running"?"Current tool":"Step "+s.seq)+" ("+label(s).slice(0,180)+"): ";
+      if(context.length+field.value.length>field.maxLength)return say("Shorten the draft to reference this step.");
+      field.value=context+field.value;
+      drafts.set(data.id,field.value);
+      field.focus();
+      field.setSelectionRange(field.value.length,field.value.length);
+    };
+    top.append(reference);
+  }
   const later=data.steps.slice(i).some(x=>x.files.length&&x.kind!=="outside");
   if(s.state!=="running"&&later){const b=el("button","main",s.kind==="rewind"?"Undo this rewind":"Rewind to before this");b.onclick=()=>preview({step:s.seq});top.append(b)}
   const diff=el("div"), parts=[top,diff];
@@ -363,6 +459,7 @@ async function find(all){
   }catch(e){say(e.message)}finally{lock(false)}}
 
 $("finder").onsubmit=e=>{e.preventDefault();find(false)}; $("every").onclick=()=>find(true);
+$("stopTurn").onclick=()=>sendRedirect({action:"stop"});
 $("instruction").oninput=e=>drafts.set(data.id,e.target.value);
 $("redirect").onsubmit=e=>{
   e.preventDefault();
@@ -372,8 +469,18 @@ $("redirect").onsubmit=e=>{
 $("session").onchange=e=>selectSession(e.target.value); $("slide").oninput=e=>go(+e.target.value);
 addEventListener("keydown",e=>{if(/INPUT|SELECT|BUTTON|SUMMARY/.test(e.target.tagName)||$("ask").open||!data)return;
   const d={ArrowDown:1,ArrowRight:1,ArrowUp:-1,ArrowLeft:-1}[e.key];if(d&&data.steps[at+d]){e.preventDefault();go(at+d)}});
-setInterval(refresh,3000);
-refresh();
+async function start(){
+  try{
+    live=await api("live");
+    await refresh();
+    setInterval(refresh,3000);
+    if(live.id)setInterval(pollLive,600);
+  }catch(e){
+    $("connection").textContent=e.message;
+    setTimeout(start,3000);
+  }
+}
+start();
 </script>
 </body>
 </html>

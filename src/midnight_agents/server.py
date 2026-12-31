@@ -128,12 +128,16 @@ class Jobs:
             state["running"] = False
 
 
-def make_server(port: int = 0) -> tuple[ThreadingHTTPServer, str]:
+def make_server(port: int = 0, live=None) -> tuple[ThreadingHTTPServer, str]:
     key, jobs = secrets.token_urlsafe(24), Jobs()
     page = resources.files(__package__).joinpath("page.html").read_bytes()
 
     def answer(method: str, path: str, ask: dict):
         match method, path:
+            case "GET", "/api/live":
+                return live.request() if live else {}
+            case "POST", "/api/live" if live:
+                return live.request(ask)
             case "GET", "/api/sessions":
                 return list_sessions()
             case "GET", "/api/session":
@@ -143,6 +147,8 @@ def make_server(port: int = 0) -> tuple[ThreadingHTTPServer, str]:
             case "GET", "/api/blame":
                 return jobs.state
             case "POST", "/api/redirect":
+                if live and ask["id"] == live.id:
+                    raise RuntimeError("Use the live conversation controls.")
                 return change_redirect(ask["id"], ask.get("message"), ask.get("cancel"))
             case "POST", "/api/blame":
                 if not str(ask["test"]).strip():

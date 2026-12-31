@@ -1,0 +1,89 @@
+"""Exercise the SDK boundary without credentials or model calls."""
+import asyncio
+
+import pytest
+
+from midnight_agents.live import Live
+
+sdk = pytest.importorskip("claude_agent_sdk")
+
+
+class Client:
+    def __init__(self):
+        self.prompts = []
+        self.interrupted = asyncio.Event()
+        self.finish = asyncio.Event()
+
+    async def query(self, message):
+        self.prompts.append(message)
+
+    async def receive_response(self):
+        await self.finish.wait()
+        yield sdk.ResultMessage(subtype="success", duration_ms=1, duration_api_ms=1, is_error=False,
+                                num_turns=1, session_id="session-1", result="Complete")
+
+    async def interrupt(self):
+        self.interrupted.set()
+
+
+def test_interrupt_drains_turn_before_resending(agent):
+    async def run():
+        client = Client()
+        live = Live(client)
+        live.id = agent.session
+        agent.fire("UserPromptSubmit", prompt="Plan")
+        request = dict(id=live.id, revision=0, action="send", message="Plan")
+        await live.dispatch(request)
+        with pytest.raises(RuntimeError):
+            await live.dispatch(request)
+        await live.dispatch(dict(id=live.id, revision=1, action="redirect", message="Run tests"))
+        await asyncio.wait_for(client.interrupted.wait(), 2)
+        assert live.phase == "interrupting" and client.prompts == ["Plan"]
+        client.finish.set()
+        await live.change
+        await live.turn
+        assert client.prompts == ["Plan", "Run tests"]
+        assert live.phase == "ready"
+        assert agent.steps()[0]["output"].endswith("[Interrupted]")
+
+    asyncio.run(run())
+
+
+def test_live_permission_is_single_use_and_denied_step_closes(agent):
+    async def run():
+        live = Live(Client())
+        live.id = agent.session
+        live.phase = "working"
+        for action in ("allow", "deny"):
+            tool = agent.begin("Write", file_path="app.py")
+            context = sdk.ToolPermissionContext(tool_use_id=tool["tool_use_id"])
+            pending = asyncio.create_task(live.permission("Write", tool["tool_input"], context))
+            await asyncio.sleep(0)
+            state = await live.dispatch()
+            ticket = state["permissions"][0]["ticket"]
+            request = dict(id=live.id, revision=live.revision, ticket=ticket, action=action)
+            await live.dispatch(request)
+            assert (await pending).behavior == action
+            with pytest.raises(RuntimeError):
+                await live.dispatch({**request, "revision": live.revision})
+        assert {s["tool_use_id"]: s["state"] for s in agent.steps()} == {
+            "session-1-tool-1": "running", "session-1-tool-2": "stopped"}
+
+    asyncio.run(run())
+
+
+def test_stop_closes_pending_permissions_without_resending(agent):
+    async def run():
+        client = Client()
+        live = Live(client)
+        live.id = agent.session
+        await live.dispatch(dict(id=live.id, revision=0, action="send", message="Plan"))
+        pending = asyncio.create_task(live.permission("Bash", {}, sdk.ToolPermissionContext()))
+        await asyncio.sleep(0)
+        await live.dispatch(dict(id=live.id, revision=1, action="stop"))
+        assert (await pending).behavior == "deny"
+        client.finish.set()
+        await live.change
+        assert live.phase == "ready" and client.prompts == ["Plan"]
+
+    asyncio.run(run())

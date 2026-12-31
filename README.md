@@ -6,7 +6,7 @@ you know when claude code has been going for 30 steps, everything looks fine, an
 
 midnight records the whole session. it finds the exact step that broke your tests, and lets you go back to right before it. your own edits stay put.
 
-it's free, and everything stays on your computer.
+midnight is free. your timeline stays on your computer. claude sends prompts and context to your model provider.
 
 ## try it
 
@@ -55,7 +55,25 @@ start a new claude code session and work like you normally do. when something br
 
 want it on for every project? `midnight install --everywhere`.
 
-## steer a session
+## interrupt claude mid-prompt
+
+for a new conversation you can control directly, install the optional live mode and run it in your project:
+
+```bash
+pipx install --force 'midnight-agents[live] @ git+https://github.com/xingexu/midnight'
+midnight live
+```
+
+this opens a local dashboard and starts a fresh claude agent sdk session. it uses the sdk's authentication (for example, an `ANTHROPIC_API_KEY` in your environment) and normal claude usage charges apply. live mode uses its own recording hooks and the sdk's default permission mode. it skips user, project and local claude settings.
+
+- **send** a prompt and watch the reply stream in. pick a previous prompt in the timeline to read its response.
+- **interrupt & redirect** stops the current turn and sends your new instruction in the same conversation. **stop turn** interrupts without sending anything else. changes already made stay on disk.
+- when claude requests permission, review the tool and inputs and choose **allow once** or **deny**. midnight declines requests it can't display in full, including inputs that trigger secret masking or exceed 8,000 characters.
+- **reference step** inserts a step summary into your draft for you to edit before sending.
+
+keep the terminal running. ctrl+c closes the session. use the link from that terminal for live controls.
+
+## steer an existing session
 
 run `midnight open` and pick an open session by project and session id. the cards refresh every three seconds and show running tools and recent activity. an open session can be idle.
 
@@ -99,7 +117,7 @@ there are other tools that record sessions, like [rewindx](https://pypi.org/proj
 git clone https://github.com/xingexu/midnight
 cd midnight
 python3 -m venv .venv
-.venv/bin/pip install -e '.[dev]'
+.venv/bin/pip install -e '.[dev,live]'
 .venv/bin/pytest
 ```
 

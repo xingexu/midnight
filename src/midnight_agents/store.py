@@ -121,6 +121,13 @@ def add_step(db, session_id: str, kind: str, before: str, after: str, *, tool=No
     ).lastrowid
 
 
+def deny_tool(db, session_id: str, tool_id: str, message: str) -> None:
+    # A denied tool may never produce a PostToolUse event.
+    db.execute(f"""UPDATE steps SET state = 'stopped', ended_at = ?, output = ?, seq = {NEXT}
+                   WHERE session_id = ? AND tool_use_id = ? AND state = 'running'""",
+               (time.time(), clean(message), session_id, session_id, tool_id))
+
+
 def add_files(db, step_id: int, changes, counts) -> None:
     db.executemany(
         "INSERT OR REPLACE INTO files VALUES (?, ?, ?, ?, ?)",
