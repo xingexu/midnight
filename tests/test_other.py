@@ -45,3 +45,19 @@ def test_unknown_model_or_missing_transcript_is_unknown_not_free(tmp_path):
     path.write_text(json.dumps({"message": {"id": "m", "model": "mystery", "usage": {"input_tokens": 5}, "content": []}}))
     assert usage.read(str(path))["cost"] is None
     assert usage.read(None)["cost"] is None
+
+
+def test_session_listing_disambiguates_shared_prefixes(agent, capsys):
+    from midnight_agents import cli
+    from midnight_agents import store
+
+    ids = ["demo-18f1234", "demo-18f12345"]
+    for session_id in ids:
+        agent.session = session_id
+        agent.fire("SessionStart")
+    cli.cmd_sessions(None)
+    listed = {line.split()[0] for line in capsys.readouterr().out.splitlines()}
+    assert set(ids) <= listed
+    with store.connect() as db:
+        for session_id in ids:
+            assert store.session(db, session_id)["id"] == session_id

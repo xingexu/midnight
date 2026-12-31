@@ -1,3 +1,5 @@
+import subprocess
+
 from midnight_agents.blame import blame
 from midnight_agents.demo import build
 from midnight_agents.rewind import rewind
@@ -5,6 +7,7 @@ from midnight_agents.rewind import rewind
 
 def test_the_demo_story_works_through_the_real_hook(tmp_path, monkeypatch):
     monkeypatch.setenv("MIDNIGHT_HOME", str(tmp_path / "data"))
+    subprocess.run(["git", "init", "--quiet"], cwd=tmp_path, check=True)
     root = (tmp_path / "shop").resolve()
     session = build(root)
     found = blame(session, "python3 -m unittest -q")

@@ -141,6 +141,9 @@ def add_files(db, step_id: int, changes, counts) -> None:
 def session(db, prefix: str | None = None, root: str | None = None):
     """A session by id prefix, or the latest one."""
     if prefix:
+        exact = db.execute("SELECT * FROM sessions WHERE id = ?", (prefix,)).fetchone()
+        if exact:
+            return exact
         rows = db.execute("SELECT * FROM sessions WHERE substr(id, 1, ?) = ?", (len(prefix), prefix)).fetchall()
         if len(rows) > 1:
             raise LookupError(f"More than one session starts with {prefix}.")

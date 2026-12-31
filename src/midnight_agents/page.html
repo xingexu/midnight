@@ -300,6 +300,12 @@ $("search").onkeydown=e=>{
   }
 };
 
+const prefixCounts=new Map();
+function sessionLabel(id){
+  const prefix=id.slice(0,8);
+  return prefixCounts.get(prefix)>1?id:prefix;
+}
+
 function showSessions(all){
   const selected=$("session").value;
   const stamp=JSON.stringify([all,selected,Math.floor(Date.now()/10000)]);
@@ -314,9 +320,16 @@ function showSessions(all){
     $("totals").textContent="";
   }
   const id=all.some(s=>s.id===selected)?selected:all.find(s=>s.id===live.id)?.id||all[0]?.id;
+  // Demo sessions and imported histories can share the same short ID.
+  prefixCounts.clear();
+  for(const {id} of all){
+    const prefix=id.slice(0,8);
+    prefixCounts.set(prefix,(prefixCounts.get(prefix)||0)+1);
+  }
+  if(data)$("target").textContent=data.project+" · "+sessionLabel(data.id);
   const cards=[], options=[];
   for(const s of all){
-    const title=s.project+" · "+s.id.slice(0,8);
+    const title=s.project+" · "+sessionLabel(s.id);
     const status=s.id===live.id?"Live Claude":s.ended_at?"Ended":s.running?s.running+" running":"Open";
     const option=el("option","",title+" · "+(s.title||"Untitled")+" ("+status+")");
     option.value=s.id;
@@ -358,7 +371,7 @@ function renderRedirect(){
   $("instruction").placeholder=inLive()?"Message Claude…":"Give the main agent a new direction…";
   $("steer").hidden=!!data.ended_at&&!r;
   $("redirect").hidden=!!data.ended_at||pending;
-  $("target").textContent=data.project+" · "+data.id.slice(0,8);
+  $("target").textContent=data.project+" · "+sessionLabel(data.id);
   $("target").title=data.root+" · "+data.id;
   $("instruction").disabled=sending;
   if(inLive())return renderLive();

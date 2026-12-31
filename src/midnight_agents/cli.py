@@ -81,7 +81,7 @@ def cmd_sessions(args) -> int:
                              FROM sessions s ORDER BY started_at DESC LIMIT 30""").fetchall()
     for row in rows:
         when = time.strftime("%b %d %H:%M", time.localtime(row["started_at"]))
-        print(f"{row['id'][:8]}  {when}  {row['n']:>4} steps  {Path(row['root']).name}  {printable(row['title'] or '')[:60]}")
+        print(f"{printable(row['id'])}  {when}  {row['n']:>4} steps  {Path(row['root']).name}  {printable(row['title'] or '')[:60]}")
     if not rows:
         print("Nothing recorded yet. Run `midnight install` in a project first.")
     return 0

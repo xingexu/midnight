@@ -7,6 +7,8 @@ import sys
 import time
 from pathlib import Path
 
+from .snapshots import find_root
+
 CART = '''"""Prices for the corner shop. All amounts are in cents."""
 
 TAX_PERCENT = 13
@@ -83,6 +85,10 @@ class ScriptedAgent:
 
 def build(root: Path) -> str:
     root.mkdir(parents=True)
+    # Keep the scripted session and regression tests inside the new shop even
+    # when the user creates it under an existing Git checkout.
+    if find_root(root) != root.resolve():
+        subprocess.run(["git", "init", "--quiet"], cwd=root, check=True)
     (root / "scripts").mkdir()
     for name, text in {"cart.py": CART, "test_cart.py": TESTS, "scripts/tidy.sh": TIDY}.items():
         (root / name).write_text(text)
