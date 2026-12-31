@@ -187,7 +187,9 @@ function permissionRow(p){
       input.name=p.ticket+"-"+index;
       input.value=option.label;
       input.onchange=()=>{custom.value=""};
-      group.append(el("label","",input," ",option.label,option.description?" — "+option.description:""));
+      const choice=el("label","",input," ",option.label,option.description?" — "+option.description:"");
+      if(option.preview)choice.append(el("pre","",option.preview));
+      group.append(choice);
       return input;
     });
     custom.oninput=()=>choices.forEach(input=>input.checked=false);
