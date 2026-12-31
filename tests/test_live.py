@@ -136,3 +136,18 @@ def test_questions_require_answers_and_preserve_choices(agent):
         assert (await pending).updated_input == {**inputs, "answers": {"Which?": "B"}}
 
     asyncio.run(run())
+
+
+def test_full_reply_survives_redaction_in_dashboard_and_history(agent):
+    from midnight_agents.live import finish_turn
+
+    async def run():
+        live = Live(Client())
+        live.id = agent.session
+        agent.fire("UserPromptSubmit", prompt="Write a report")
+        live.reply = "x" * 9000 + " password=examplevalue last line"
+        assert (await live.dispatch())["reply"].endswith("password=[hidden] last line")
+        finish_turn(live.id, live.reply, False)
+        assert agent.steps()[-1]["output"] == (await live.dispatch())["reply"]
+
+    asyncio.run(run())

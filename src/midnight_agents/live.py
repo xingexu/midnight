@@ -25,7 +25,7 @@ def finish_turn(session_id, reply, interrupted):
             db.execute("""UPDATE steps SET output = ? WHERE id = (
                             SELECT id FROM steps WHERE session_id = ? AND kind = 'prompt'
                             ORDER BY seq DESC LIMIT 1) AND output IS NULL""",
-                       (store.clean(reply), session_id))
+                       (store.redact(reply), session_id))
             db.commit()
 
 
@@ -88,7 +88,7 @@ class Live:
                 raise RuntimeError("This action is unavailable right now.")
             self.revision += 1
         return {"id": self.id, "revision": self.revision, "phase": self.phase,
-                "reply": store.clean(self.reply), "error": self.error,
+                "reply": store.redact(self.reply), "error": self.error,
                 "permissions": [info for info, future in self.pending.values() if not future.done()]}
 
     @staticmethod

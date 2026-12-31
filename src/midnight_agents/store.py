@@ -81,10 +81,14 @@ NAMED_SECRET = re.compile(
     r"(?i)((?:api[_-]?key|secret|token|password|passwd)[\"']?\s*[=:]\s*[\"']?)([^\s\"',;]{8,})")
 
 
+def redact(text: str) -> str:
+    return NAMED_SECRET.sub(r"\1[hidden]", SECRETS.sub("[hidden]", text))
+
+
 def clean(value) -> str:
     """Text for the database: likely secrets hidden, long output cut."""
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
-    text = NAMED_SECRET.sub(r"\1[hidden]", SECRETS.sub("[hidden]", text))
+    text = redact(text)
     if len(text) > MAX_TEXT:
         text = text[:MAX_TEXT] + f"\n… {len(text) - MAX_TEXT:,} more characters not kept"
     return text
