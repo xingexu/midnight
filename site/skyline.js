@@ -36,25 +36,31 @@ function drawSkyline() {
   ctx.globalCompositeOperation = "screen";
   ctx.font = size + "px monospace";
   ctx.textBaseline = "top";
-  const light = ctx.createLinearGradient(0, 0, width, 0);
-  light.addColorStop(0, "#e753ae");
-  light.addColorStop(.28, "#ff9aee");
-  light.addColorStop(.52, "#b4a0ff");
-  light.addColorStop(.7, "#67edff");
-  light.addColorStop(1, "#628fff");
-  ctx.fillStyle = light;
+  ctx.fillStyle = "white";
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
   const lights = [];
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       const i = 4 * (y * cols + x);
-      const value = .3 * pixels[i] + .5 * pixels[i + 1] + .2 * pixels[i + 2];
+      const value = pixels[i];
+      const photoX = (x * pitch - left) / photoWidth;
+      const photoY = (y * size - top) / photoHeight;
+      // The tower extends above the dark roofline into equally dark clouds.
+      const tower = Math.abs(photoX - .445) < .007 && photoY > .29;
+      if (value < 19 && photoY < .508 && (photoY > .36 || tower)) {
+        // Stable letter patterns give each facade rows of lit windows.
+        const seed = Math.floor(Math.abs(Math.sin(x * 113 + y * 79)) * 10000);
+        ctx.globalAlpha = tower ? .46 : .13 + (seed % 7) * .043;
+        ctx.fillText(letters[seed % letters.length], x * pitch, y * size);
+        continue;
+      }
       const intensity = Math.min(1, Math.max(0, (value - 6) / 150));
       const glyph = palette[Math.floor(Math.sqrt(intensity) * (palette.length - 1))];
       if (glyph === " ") continue;
       ctx.globalAlpha = .22 + .65 * intensity;
       ctx.fillText(glyph, x * pitch, y * size);
       if (Math.abs(y * size - horizon) < size && intensity > .12) {
-        lights.push({x: x * pitch, color: x < cols / 2 ? "#fe71ef" : "#66efff"});
+        lights.push(x * pitch);
       }
     }
   }
@@ -98,17 +104,15 @@ function setupRain(width, height, horizon, lights) {
     previous = now;
     ctx.clearRect(0, 0, width, height);
     ctx.font = "10px monospace";
-    for (const light of lights) {
-      ctx.fillStyle = light.color;
+    ctx.fillStyle = "white";
+    for (const x of lights) {
       for (let row = 0; row < 14; row++) {
         const y = horizon + height * row * .014;
-        const ripple = Math.sin(time * .002 + row * 13 + light.x);
+        const ripple = Math.sin(time * .002 + row * 13 + x);
         ctx.globalAlpha = (.33 + ripple * .18) * (1 - row / 14);
-        const x = light.x;
         ctx.fillText(row % 2 ? "~" : "-", x + ripple * (row + 3), y);
       }
     }
-    ctx.fillStyle = "#daebff";
     for (const drop of drops) {
       const y = (drop.y + time * (.12 + .26 * drop.depth)) % height;
       const x = (drop.x + width - y * .09) % width;
@@ -118,8 +122,8 @@ function setupRain(width, height, horizon, lights) {
     if (pointer && !still.matches && !paused) {
       const {x, y} = pointer;
       const halo = ctx.createRadialGradient(x, y, 0, x, y, 145);
-      halo.addColorStop(0, "#9aaeff55");
-      halo.addColorStop(1, "#836aff00");
+      halo.addColorStop(0, "#ffffff44");
+      halo.addColorStop(1, "#ffffff00");
       ctx.globalAlpha = 1;
       ctx.fillStyle = halo;
       ctx.fillRect(x - 145, y - 145, 290, 290);
