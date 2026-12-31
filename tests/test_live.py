@@ -109,3 +109,14 @@ def test_background_result_does_not_finish_user_turn(agent):
         assert live.reply == "Complete"
 
     asyncio.run(run())
+
+
+def test_reset_keeps_the_dashboard_timeline(agent):
+    async def run():
+        live = Live(Client())
+        live.id = agent.session
+        await live.capture(dict(session_id="rotated", cwd=str(agent.root), hook_event_name="UserPromptSubmit",
+                                prompt="After clear"), None, None)
+        assert agent.steps()[-1]["summary"] == "After clear"
+
+    asyncio.run(run())

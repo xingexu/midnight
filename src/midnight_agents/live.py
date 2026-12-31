@@ -91,6 +91,13 @@ class Live:
             if not future.done():
                 future.set_result(False)
 
+    async def capture(self, event, tool_id, context):
+        # /clear rotates Claude's session ID. Keep one timeline per live dashboard.
+        event = {**event, "session_id": self.id}
+        if tool_id:
+            event["tool_use_id"] = tool_id
+        return await asyncio.to_thread(record, event) or {}
+
     async def permission(self, tool, inputs, context):
         from claude_agent_sdk import PermissionResultAllow, PermissionResultDeny
 
@@ -198,17 +205,12 @@ async def launch(port, browser):
     if is_too_broad(find_root(Path.cwd())):
         raise RuntimeError("Run midnight live inside a project directory.")
 
-    async def capture(event, tool_id, context):
-        if tool_id:
-            event = {**event, "tool_use_id": tool_id}
-        return await asyncio.to_thread(record, event) or {}
-
     events = ("UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop")
     live = Live(None)
     options = ClaudeAgentOptions(session_id=live.id, setting_sources=[], permission_mode="default",
                                  system_prompt={"type": "preset", "preset": "claude_code"},
                                  can_use_tool=live.permission, include_partial_messages=True,
-                                 hooks={name: [HookMatcher(hooks=[capture])] for name in events})
+                                 hooks={name: [HookMatcher(hooks=[live.capture])] for name in events})
     session = {"session_id": live.id, "cwd": str(Path.cwd())}
     server, link = make_server(port, live)
     session_started = False
