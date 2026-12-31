@@ -3,7 +3,7 @@
 const skyline = new Image();
 const scene = document.querySelector("#skyline");
 const samples = document.createElement("canvas");
-const palette = "  ..,:;~+!i=xvXoO%#@";
+const palette = "  ...::iilcooxOQ8BWM";
 
 function drawSkyline() {
   const width = scene.clientWidth;
@@ -47,15 +47,17 @@ function drawSkyline() {
       const photoY = (y * size - top) / photoHeight;
       // The tower extends above the dark roofline into equally dark clouds.
       const tower = Math.abs(photoX - .445) < .007 && photoY > .29;
+      const seed = Math.floor(Math.abs(Math.sin(x * 113 + y * 79)) * 10000);
       if (value < 19 && photoY < .508 && (photoY > .36 || tower)) {
         // Stable letter patterns give each facade rows of lit windows.
-        const seed = Math.floor(Math.abs(Math.sin(x * 113 + y * 79)) * 10000);
         ctx.globalAlpha = tower ? .46 : .13 + (seed % 7) * .043;
         ctx.fillText(letters[seed % letters.length], x * pitch, y * size);
         continue;
       }
       const intensity = Math.min(1, Math.max(0, (value - 6) / 150));
-      const glyph = palette[Math.floor(Math.sqrt(intensity) * (palette.length - 1))];
+      // Vary neighboring cells to break up bands across the sky.
+      const tone = Math.sqrt(intensity) * (palette.length - 1);
+      const glyph = palette[Math.min(palette.length - 1, Math.floor(tone + seed / 10000))];
       if (glyph === " ") continue;
       ctx.globalAlpha = .22 + .65 * intensity;
       ctx.fillText(glyph, x * pitch, y * size);
@@ -106,14 +108,14 @@ function setupRain(width, height, horizon, lights) {
         const y = horizon + height * row * .014;
         const ripple = Math.sin(time * .002 + row * 13 + x);
         ctx.globalAlpha = (.33 + ripple * .18) * (1 - row / 14);
-        ctx.fillText(row % 2 ? "~" : "-", x + ripple * (row + 3), y);
+        ctx.fillText("·", x + ripple * (row + 3), y);
       }
     }
     for (const drop of drops) {
       const y = (drop.y + time * (.12 + .26 * drop.depth)) % height;
       const x = (drop.x + width - y * .09) % width;
       ctx.globalAlpha = .18 + .48 * drop.depth;
-      ctx.fillText(drop.depth > .75 ? "/" : "·", x, y);
+      ctx.fillText("·", x, y);
     }
     if (pointer && !still.matches) {
       const {x, y} = pointer;
