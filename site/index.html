@@ -7,9 +7,11 @@
   <title>Midnight — A local timeline for Claude Code</title>
   <meta name="description" content="Watch Claude Code work, redirect a live response and rewind the step that broke your tests.">
   <link rel="stylesheet" href="night.css">
+  <script defer src="street.js"></script>
   <script defer src="night.js"></script>
 </head>
 <body>
+  <canvas id="street" aria-hidden="true"></canvas>
   <header>
     <a href="https://github.com/xingexu/midnight#readme">Docs ↗</a>
     <a href="https://github.com/xingexu/midnight">GitHub ↗</a>
@@ -46,7 +48,14 @@
       <label for="prompt">Replacement prompt</label>
       <input id="prompt" required maxlength="300" value="Stop editing. Run the checkout tests first.">
       <button class="primary">Interrupt &amp; redirect</button>
+      <button type="button" id="stop">Stop turn</button>
     </form>
+    <section id="review" hidden>
+      <h3>Allow Claude to run the checkout tests?</h3>
+      <pre>python -m unittest test_checkout</pre>
+      <button class="primary" id="allow">Allow once</button>
+      <button id="deny">Deny</button>
+    </section>
     <button id="reset" hidden>Replay demo</button>
   </dialog>
 </body>

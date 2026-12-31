@@ -35,6 +35,7 @@ for (const button of document.querySelectorAll(".command button")) {
 const form = document.querySelector("#demo form");
 const promptField = document.querySelector("#prompt");
 const timeline = document.querySelector("#demo ol");
+const review = document.querySelector("#review");
 const replay = document.querySelector("#reset");
 
 function appendStep(text) {
@@ -48,21 +49,49 @@ function startDemo() {
   appendStep("You · Fix the rounding error at checkout.");
   appendStep("Claude · Reading checkout.py");
   appendStep("Claude · Preparing an edit…");
+  review.hidden = true;
+  promptField.setCustomValidity("");
   form.reset();
   form.hidden = false;
   replay.hidden = true;
 }
 
+function finishDemo(message) {
+  appendStep(message);
+  form.hidden = true;
+  review.hidden = true;
+  replay.hidden = false;
+  replay.focus();
+}
+
+document.querySelector("#stop").onclick = () => {
+  timeline.lastChild.remove();
+  finishDemo("Stopped · No files changed.");
+};
+document.querySelector("#allow").onclick = () => {
+  finishDemo("Tests ran · 8 passed, 1 failed. Expected $10.50, received $10.49.");
+};
+document.querySelector("#deny").onclick = () => {
+  finishDemo("Permission denied · Test command skipped.");
+};
+promptField.oninput = () => promptField.setCustomValidity("");
 form.onsubmit = event => {
   event.preventDefault();
   const instruction = promptField.value.trim();
-  if (!instruction) return promptField.focus();
+  if (!instruction) {
+    promptField.setCustomValidity("Enter a replacement prompt.");
+    promptField.reportValidity();
+    return;
+  }
   timeline.lastChild.textContent = "Interrupted · Edit stopped before writing.";
   appendStep("You · " + instruction);
-  appendStep("Claude · Replacement received in the same conversation.");
-  form.hidden = true;
-  replay.hidden = false;
-  replay.focus();
+  if (instruction === promptField.defaultValue) {
+    form.hidden = true;
+    review.hidden = false;
+    document.querySelector("#allow").focus();
+  } else {
+    finishDemo("Claude · Replacement received in the same conversation.");
+  }
 };
 replay.onclick = () => {
   startDemo();
