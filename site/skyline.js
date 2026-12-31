@@ -69,11 +69,8 @@ function drawSkyline() {
 }
 
 const weather = document.querySelector("#weather");
-const motion = document.querySelector("#motion");
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 let frame;
-let resume;
-let paused = false;
 let pointer;
 
 document.addEventListener("pointermove", event => {
@@ -83,7 +80,6 @@ document.documentElement.addEventListener("pointerleave", () => pointer = null);
 
 function setupRain(width, height, horizon, lights) {
   cancelAnimationFrame(frame);
-  motion.hidden = still.matches;
   weather.width = width;
   weather.height = height;
   const ctx = weather.getContext("2d");
@@ -95,7 +91,7 @@ function setupRain(width, height, horizon, lights) {
   let previous;
   let time = 0;
   function paint(now) {
-    if (!still.matches && !paused) frame = requestAnimationFrame(paint);
+    if (!still.matches) frame = requestAnimationFrame(paint);
     if (previous !== undefined) {
       const elapsed = now - previous;
       if (elapsed < 33) return;
@@ -119,7 +115,7 @@ function setupRain(width, height, horizon, lights) {
       ctx.globalAlpha = .18 + .48 * drop.depth;
       ctx.fillText(drop.depth > .75 ? "/" : "·", x, y);
     }
-    if (pointer && !still.matches && !paused) {
+    if (pointer && !still.matches) {
       const {x, y} = pointer;
       const halo = ctx.createRadialGradient(x, y, 0, x, y, 145);
       halo.addColorStop(0, "#ffffff44");
@@ -129,19 +125,9 @@ function setupRain(width, height, horizon, lights) {
       ctx.fillRect(x - 145, y - 145, 290, 290);
     }
   }
-  resume = () => {
-    previous = undefined;
-    paint(performance.now());
-  };
-  resume();
+  paint(performance.now());
 }
 
-motion.onclick = () => {
-  paused = !paused;
-  motion.textContent = paused ? "Resume rain" : "Pause rain";
-  if (paused) cancelAnimationFrame(frame);
-  else resume();
-};
 still.onchange = drawSkyline;
 
 skyline.onload = () => {
