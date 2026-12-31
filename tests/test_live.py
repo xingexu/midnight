@@ -15,9 +15,10 @@ class Client:
         self.finish = asyncio.Event()
 
     async def query(self, message):
-        self.prompts.append(message)
+        async for item in message:
+            self.prompts.append(item["message"]["content"])
 
-    async def receive_response(self):
+    async def receive_messages(self):
         await self.finish.wait()
         yield sdk.ResultMessage(subtype="success", duration_ms=1, duration_api_ms=1, is_error=False,
                                 num_turns=1, session_id="session-1", result="Complete")
@@ -85,5 +86,26 @@ def test_stop_closes_pending_permissions_without_resending(agent):
         client.finish.set()
         await live.change
         assert live.phase == "ready" and client.prompts == ["Plan"]
+
+    asyncio.run(run())
+
+
+def test_background_result_does_not_finish_user_turn(agent):
+    class BackgroundClient(Client):
+        async def receive_messages(self):
+            yield sdk.ResultMessage(subtype="success", duration_ms=1, duration_api_ms=1, is_error=False,
+                                    num_turns=1, session_id=agent.session, result="Other task",
+                                    origin={"kind": "task-notification"})
+            async for result in super().receive_messages():
+                yield result
+
+    async def run():
+        client = BackgroundClient()
+        client.finish.set()
+        live = Live(client)
+        live.id = agent.session
+        live.start("My task")
+        await live.turn
+        assert live.reply == "Complete"
 
     asyncio.run(run())

@@ -121,9 +121,15 @@ class Live:
         from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock
         from claude_agent_sdk.types import StreamEvent
 
+        prompt_id = str(uuid.uuid4())
+
+        async def prompt():
+            yield {"type": "user", "uuid": prompt_id, "parent_tool_use_id": None,
+                   "message": {"role": "user", "content": message}}
+
         try:
-            await self.client.query(message)
-            async for event in self.client.receive_response():
+            await self.client.query(prompt())
+            async for event in self.client.receive_messages():
                 if isinstance(event, StreamEvent) and not event.parent_tool_use_id:
                     delta = event.event.get("delta", {})
                     if delta.get("type") == "text_delta":
@@ -133,6 +139,16 @@ class Live:
                     if text:
                         self.reply = text
                 elif isinstance(event, ResultMessage):
+                    # An injected background turn can finish between user prompts.
+                    ids = getattr(event, "user_message_uuids", None)
+                    last_id = getattr(event, "user_message_uuid", None)
+                    if ids or last_id:
+                        matches = prompt_id in (ids or [last_id])
+                    else:
+                        matches = not event.origin or event.origin["kind"] == "human"
+                    if not matches:
+                        self.reply = ""
+                        continue
                     if event.is_error:
                         self.error = store.clean(event.result or event.errors or event.subtype)
                     elif event.result:
