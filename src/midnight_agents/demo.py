@@ -88,7 +88,7 @@ def build(root: Path) -> str:
     # Keep the scripted session and regression tests inside the new shop even
     # when the user creates it under an existing Git checkout.
     if find_root(root) != root.resolve():
-        subprocess.run(["git", "init", "--quiet"], cwd=root, check=True)
+        (root / ".midnight-demo").touch()
     (root / "scripts").mkdir()
     for name, text in {"cart.py": CART, "test_cart.py": TESTS, "scripts/tidy.sh": TIDY}.items():
         (root / name).write_text(text)

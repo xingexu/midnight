@@ -50,10 +50,10 @@ def data_dir() -> Path:
 
 
 def find_root(cwd: str | os.PathLike) -> Path:
-    """The enclosing git project, or the folder itself."""
+    """The enclosing demo or Git project, or the folder itself."""
     here = Path(cwd).resolve()
     for folder in (here, *here.parents):
-        if (folder / ".git").exists():
+        if (folder / ".git").exists() or (folder / ".midnight-demo").is_file():
             return folder
     return here
 
