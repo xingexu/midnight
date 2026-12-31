@@ -15,7 +15,7 @@ dependencies = []
 midnight = "midnight_agents.cli:main"
 
 [project.optional-dependencies]
-live = ["claude-agent-sdk>=0.2.180,<0.3"]
+live = ["claude-agent-sdk>=0.2.205,<0.3"]
 dev = ["pytest>=8"]
 
 [tool.hatch.build.targets.wheel]

@@ -16,6 +16,7 @@ class Client:
 
     async def query(self, message):
         async for item in message:
+            self.prompt_id = item["uuid"]
             self.prompts.append(item["message"]["content"])
 
     async def receive_messages(self):
@@ -96,8 +97,10 @@ def test_background_result_does_not_finish_user_turn(agent):
             yield sdk.ResultMessage(subtype="success", duration_ms=1, duration_api_ms=1, is_error=False,
                                     num_turns=1, session_id=agent.session, result="Other task",
                                     origin={"kind": "task-notification"})
-            async for result in super().receive_messages():
-                yield result
+            # A background turn can take in and answer the new prompt itself.
+            yield sdk.ResultMessage(subtype="success", duration_ms=1, duration_api_ms=1, is_error=False,
+                                    num_turns=1, session_id=agent.session, result="Complete",
+                                    origin={"kind": "task-notification"}, user_message_uuids=[self.prompt_id])
 
     async def run():
         client = BackgroundClient()

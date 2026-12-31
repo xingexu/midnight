@@ -161,8 +161,8 @@ class Live:
                         self.reply = text
                 elif isinstance(event, ResultMessage):
                     # An injected background turn can finish between user prompts.
-                    ids = getattr(event, "user_message_uuids", None)
-                    last_id = getattr(event, "user_message_uuid", None)
+                    ids = event.user_message_uuids
+                    last_id = event.user_message_uuid
                     if ids or last_id:
                         matches = prompt_id in (ids or [last_id])
                     else:
