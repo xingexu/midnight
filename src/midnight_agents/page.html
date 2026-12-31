@@ -513,8 +513,9 @@ async function load(id,seq,poll=false){
   searchSteps();
   failures=data.steps.flatMap((step,index)=>{
     // Represent a failing snapshot once, including a broken starting state.
-    const failingSnapshot=step.passed===false&&(index===0||step.files.length>0);
-    return step.state==="failed"||failingSnapshot?[index]:[];
+    const failingStart=index===0&&data.start_passed===false;
+    const failingEdit=step.passed===false&&step.files.length>0;
+    return step.state==="failed"||failingStart||failingEdit?[index]:[];
   });
   $("jumps").hidden=data.steps.length<2;
   $("nextIssue").hidden=!failures.length;
@@ -609,6 +610,10 @@ async function go(i){
   const facts=[s.state==="running"?"Running":"Step "+s.seq,new Date(s.started_at*1000).toLocaleTimeString(),took!=null?(took<10?took.toFixed(1):Math.round(took))+" s":null,
     s.state==="failed"?"failed":s.state==="stopped"?"refused or interrupted":null,s.agent_id?"subagent "+s.agent_id:null,money(s.cost)&&"about "+money(s.cost)].filter(Boolean).join(" · ");
   const top=el("div"); top.id="top"; top.append(el("div","",el("h2","",label(s)),el("p","meta",facts)));
+  if(i===0&&data.start_passed===false){
+    const status=s.passed===true?"Tests failed before this step and passed afterward.":"Tests failed before this step.";
+    top.firstChild.append(el("p","meta",status));
+  }
   if(!data.ended_at){
     const reference=el("button","","Reference step");
     reference.onclick=()=>{
