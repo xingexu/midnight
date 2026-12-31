@@ -498,9 +498,9 @@ async function load(id,seq,poll=false){
     const c=el("span","c"); if(s.files.length)c.append(el("span","add","+"+s.files.reduce((n,f)=>n+f.added,0))," ",el("span","del","−"+s.files.reduce((n,f)=>n+f.removed,0)));
     const li=el("li",s.kind+(s.state==="failed"?" bad":""),el("span","n",s.state==="running"?"…":s.seq),el("span","t",s.agent_id?el("span","agent",s.agent_id.slice(0,8)):null,label(s)),c);li.onclick=()=>go(i);return li}));
   failures=data.steps.flatMap((step,index)=>{
-    // Reads inherit the test result of the last edit to this snapshot.
-    const failingEdit=step.files.length>0&&step.passed===false;
-    return step.state==="failed"||failingEdit?[index]:[];
+    // Represent a failing snapshot once, including a broken starting state.
+    const failingSnapshot=step.passed===false&&(index===0||step.files.length>0);
+    return step.state==="failed"||failingSnapshot?[index]:[];
   });
   $("jumps").hidden=data.steps.length<2;
   $("nextIssue").hidden=!failures.length;
