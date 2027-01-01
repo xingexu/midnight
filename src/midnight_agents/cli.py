@@ -236,7 +236,12 @@ def cmd_live(args) -> int:
 
 
 def cmd_demo(args) -> int:
-    from .demo import build
+    from .demo import build, preview
+    if args.open:
+        if args.folder:
+            raise RuntimeError("Use demo --open for a temporary shop or demo FOLDER to keep it.")
+        return preview()
+    args.folder = args.folder or "midnight-demo"
     root = Path(args.folder).resolve()
     if root.exists():
         raise RuntimeError(f"{root} already exists. Pick a new folder name.")
@@ -265,8 +270,9 @@ def parser() -> argparse.ArgumentParser:
                    add("live", cmd_live, "start an interactive Claude session in your browser", session=False)):
         opened.add_argument("--port", type=int, default=0)
         opened.add_argument("--no-browser", action="store_true")
-    add("demo", cmd_demo, "make a small broken app to try this on", session=False).add_argument(
-        "folder", nargs="?", default="midnight-demo")
+    demo = add("demo", cmd_demo, "make a small broken app to try this on", session=False)
+    demo.add_argument("folder", nargs="?", help="folder to keep (default: midnight-demo)")
+    demo.add_argument("--open", action="store_true", help="open an isolated temporary demo in your browser")
     add("sessions", cmd_sessions, "list recorded sessions", session=False)
     add("log", cmd_log, "print the timeline")
     guilty = add("blame", cmd_blame, "find the step that broke your tests")

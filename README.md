@@ -18,7 +18,15 @@ Midnight supports macOS and Linux with Python 3.10+ and Git. Native Windows is u
 pipx install git+https://github.com/xingexu/midnight
 ```
 
-there's a little demo, and you don't need claude for it. it's a tiny shop app where a cleanup script quietly messes up the prices:
+Try the browser demo without Claude or an API key:
+
+```bash
+midnight demo --open
+```
+
+Click **Find the step** to trace a broken checkout total. Review the diff, preview the rewind, then run the tests again. The scripted shop and its timeline live in a temporary folder until you stop the server with Ctrl+C. Your own projects stay out of the demo.
+
+To keep a copy and try it in the terminal:
 
 ```bash
 midnight demo ~/midnight-demo

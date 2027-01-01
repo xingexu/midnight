@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -107,3 +109,21 @@ def build(root: Path) -> str:
     agent.fire("Stop")
     agent.fire("SessionEnd", reason="other")
     return agent.session
+
+
+def preview() -> int:
+    """A disposable session with no personal projects in the dashboard."""
+    from .server import serve
+
+    with tempfile.TemporaryDirectory(prefix="midnight-demo-") as folder:
+        previous = os.environ.get("MIDNIGHT_HOME")
+        try:
+            os.environ["MIDNIGHT_HOME"] = str(Path(folder) / "data")
+            print("Recording a scripted checkout regression in a temporary shop…", flush=True)
+            session = build(Path(folder) / "corner-shop")
+            return serve(0, True, demo_id=session)
+        finally:
+            if previous is None:
+                os.environ.pop("MIDNIGHT_HOME", None)
+            else:
+                os.environ["MIDNIGHT_HOME"] = previous

@@ -128,7 +128,7 @@ class Jobs:
             state["running"] = False
 
 
-def make_server(port: int = 0, live=None) -> tuple[ThreadingHTTPServer, str]:
+def make_server(port: int = 0, live=None, *, demo_id: str | None = None) -> tuple[ThreadingHTTPServer, str]:
     key, jobs = secrets.token_urlsafe(24), Jobs()
     page = resources.files(__package__).joinpath("page.html").read_bytes()
 
@@ -141,7 +141,11 @@ def make_server(port: int = 0, live=None) -> tuple[ThreadingHTTPServer, str]:
             case "GET", "/api/sessions":
                 return list_sessions()
             case "GET", "/api/session":
-                return show_session(ask["id"])
+                session = show_session(ask["id"])
+                if session["id"] == demo_id:
+                    session["demo"] = True
+                    session["test"] = session["test"] or "python3 -m unittest -q"
+                return session
             case "GET", "/api/diff":
                 return show_diff(ask["id"], int(ask["step"]))
             case "GET", "/api/blame":
@@ -206,8 +210,8 @@ def make_server(port: int = 0, live=None) -> tuple[ThreadingHTTPServer, str]:
     return server, f"http://127.0.0.1:{server.server_port}/#{key}"
 
 
-def serve(port: int, browser: bool) -> int:
-    server, link = make_server(port)
+def serve(port: int, browser: bool, *, demo_id: str | None = None) -> int:
+    server, link = make_server(port, demo_id=demo_id)
     print(f"Timeline: {link}\nPress Ctrl+C to stop.", flush=True)
     if browser:
         webbrowser.open(link)

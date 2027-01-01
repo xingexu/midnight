@@ -108,11 +108,40 @@ dialog p:last-child{display:flex;justify-content:flex-end;gap:8px;margin:20px 0 
 #empty{padding:60px 24px;max-width:560px;margin:0 auto}
 [hidden]{display:none!important}
 @media(max-width:760px){body{height:auto}main{display:block}#list{flex:auto;max-height:260px;border-right:0;border-bottom:1px solid var(--line)}#totals{margin-left:0}}
+body.demo{
+  color-scheme:dark;--bg:#09090b;--panel:#131315;--ink:#fafafa;--soft:#aaaab2;--line:#303034;
+  --orange:#fff;--on:#101012;--good:#88e7bf;--bad:#ff948f;--goodbg:#143128;--badbg:#422023;
+  --you:#e0c190;--idle:#45454b;--pick:#242429
+}
+.demo header{padding:16px 22px;gap:20px}
+.demo h1{font:normal 26px Georgia,serif;letter-spacing:-1px}
+.demo #session,.demo #totals{display:none}
+#demoName{color:var(--soft);font:13px var(--mono)}
+.demo #finder{padding:20px 22px 6px;gap:12px}
+.demo #test{background:var(--panel);font-size:14px}
+.demo #deck{padding:12px 22px 16px}
+.demo #bars{gap:6px}
+.demo #bars div{border-radius:4px 4px 1px 1px}
+.demo #verdict:not(:empty){padding:16px 22px;font-size:16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.demo #list li{padding-block:10px}
+.demo #list .n{font:13px/1.6 var(--mono)}
+.demo #history{padding-top:8px}
+.demo #detail{padding-top:22px}
+.demo pre{font-size:14px}
+.demo .box{border-radius:12px}
+.demo dialog{padding:26px;border-radius:16px}
+.demo dialog::backdrop{background:#0009;backdrop-filter:blur(4px)}
+.demo dialog h3{color:var(--soft)}
+.demo dialog ul{font-size:15px}
+.demo .passText{color:var(--good)}
+@media(min-width:761px){.demo main{grid-template-columns:minmax(290px,32%) minmax(0,1fr)}}
+@media(max-width:760px){.demo #test{flex-basis:100%;max-width:none}.demo #list{max-height:200px}}
 </style>
 </head>
 <body>
 <header>
   <h1><i></i>Midnight</h1>
+  <span id="demoName" hidden>Corner shop · Scripted demo</span>
 
   <input type="text" id="search" aria-label="Filter open sessions" placeholder="Filter open sessions" autocomplete="off">
   <button id="attention" class="main" hidden></button>
@@ -486,11 +515,15 @@ async function load(id,seq,poll=false){
     return;
   }
   if(!same){
+    document.body.classList.toggle("demo",!!fresh.demo);
+    $("demoName").hidden=!fresh.demo;
     $("stepQuery").value="";
     $("instruction").value=drafts.get(id)||"";
     $("error").textContent="";
     for(const card of $("agents").querySelectorAll("button"))card.setAttribute("aria-pressed",String(card.dataset.id===id));
-    say();$("test").value=fresh.test||""}
+    say();
+    if(fresh.demo)say("Checkout totals are wrong. Select Find the step to trace the change.");
+    $("test").value=fresh.test||""}
   const previous=data?.steps[at];
   const follow=same&&at===data.steps.length-1&&!$("stepQuery").value.trim();
   data=fresh;
@@ -662,7 +695,7 @@ async function preview(what){
     if($("session").value!==id)return;
     const some=p.restore.length||p.remove.length, yes=el("button","main","Rewind");
     yes.onclick=async()=>{yes.disabled=true;try{await api("rewind",{id,step:p.step,apply:true,head:p.head});box.close();
-      const u=el("button","","Undo");u.onclick=()=>preview({undo:true});say("Rewound. ",u);await load(data.id,data.steps.length?undefined:null);go(data.steps.length-1)}
+      const u=el("button","","Undo");u.onclick=()=>preview({undo:true});say(data.demo?"Rewound. Select Find the step to check the tests again. ":"Rewound. ",u);await load(data.id,data.steps.length?undefined:null);go(data.steps.length-1)}
       catch(e){fail(e)}};
     box.replaceChildren(el("h2","",some?`Go back to just before step ${p.step}?`:"Nothing to change"),
       ...(some?[]:[el("p","meta",p.keep.length?"You have edited these files yourself, so they stay as they are.":"These files already match that moment.")]),
@@ -685,6 +718,7 @@ async function find(all){
     if(data.id!==id)return;
     const guilty=data.steps.find(x=>x.seq===s.step);
     if(s.kind==="broke")say(el("b","",`Step ${s.step} broke your tests.`)," ",label(guilty).slice(0,160));
+    else if(data.demo&&test==="python3 -m unittest -q"&&s.kind==="passing")say(el("strong","passText","All checkout tests pass."));
     else say({passing:"The tests pass on the latest version, so there is nothing to blame.",always_failing:"The tests never passed in this session, so no single step broke them.",
       flaky:`Step ${s.step} looked guilty, but running the tests again gave a different result. They may be flaky.`}[s.kind]);
     if(s.output&&s.kind!=="passing"){const d=el("details","box",el("summary","","Test output"),el("pre","",s.output));$("detail").append(d)}
