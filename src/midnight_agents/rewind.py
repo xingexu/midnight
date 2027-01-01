@@ -1,6 +1,7 @@
 """Undo what the agent did from some step on, and nothing else."""
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import shutil
@@ -28,6 +29,24 @@ class Plan:
         return not self.restore and not self.remove
 
 
+def can_clear(folder: Path, root: Path, removing: set[str]) -> bool:
+    """Whether a rewind removes every file in this folder, so an earlier file can take its place."""
+    if folder.is_symlink() or not folder.is_dir():
+        return False
+
+    def unreadable(error):
+        raise error
+    try:
+        for current, folders, files in os.walk(folder, onerror=unreadable):
+            here = Path(current)
+            links = [name for name in folders if (here / name).is_symlink()]
+            if any(str((here / name).relative_to(root)) not in removing for name in files + links):
+                return False
+    except OSError:
+        return False
+    return True
+
+
 def plan(db, session, seq: int) -> Plan:
     """Work out a rewind to just before step `seq`. Call while holding the lock."""
     recorder = Recorder(db, {"session_id": session["id"]})
@@ -43,11 +62,13 @@ def plan(db, session, seq: int) -> Plan:
         touched["outside" if row["kind"] == "outside" else "ours"].add(row["path"])
     result = Plan(session["id"], seq, head, first["tree_before"])
     then, now = snaps.entries(result.target), snaps.entries(head)
+    removing = {p for p in touched["ours"] - touched["outside"]
+                if p in now and p not in then and now[p].mode != "160000"}
     for path in sorted(touched["ours"]):
         if then.get(path) == now.get(path):
             continue
         replacing_parent = any(str(parent) in result.remove for parent in Path(path).parents)
-        if (path not in now and not replacing_parent
+        if (path not in now and not replacing_parent and not can_clear(snaps.root / path, snaps.root, removing)
                 and (os.path.lexists(snaps.root / path) or snaps.ignored(path))):
             result.keep.append(path)
         elif path in touched["outside"] or "160000" in {e.mode for e in (then.get(path), now.get(path)) if e}:
@@ -71,6 +92,11 @@ def inside(root: Path, path: str) -> Path:
 def write(snaps: Snapshots, place: Path, entry: Entry) -> None:
     data = snaps.blob(entry.sha)
     place.parent.mkdir(parents=True, exist_ok=True)
+    if place.is_dir() and not place.is_symlink():
+        # Only empty folders can be left here; rmdir refuses anything else.
+        with contextlib.suppress(OSError):
+            for current, _, _ in os.walk(place, topdown=False):
+                os.rmdir(current)
     if place.is_dir() and not place.is_symlink():
         raise RuntimeError(f"{place} is now a folder, so it could not be restored.")
     handle, tmp = tempfile.mkstemp(dir=place.parent, prefix=".midnight-")

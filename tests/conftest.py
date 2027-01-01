@@ -52,9 +52,14 @@ class Agent:
             return {r["path"] for r in db.execute("SELECT path FROM files WHERE step_id = ?", (row["id"],))}
 
 
-@pytest.fixture
-def agent(tmp_path, monkeypatch):
+@pytest.fixture(autouse=True)
+def private_data(tmp_path, monkeypatch):
+    """No test may touch the real ~/.midnight."""
     monkeypatch.setenv("MIDNIGHT_HOME", str(tmp_path / "data"))
+
+
+@pytest.fixture
+def agent(tmp_path):
     root = (tmp_path / "project").resolve()
     root.mkdir()
     (root / "app.py").write_text("one\n")

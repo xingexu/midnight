@@ -32,7 +32,8 @@ def relative(path: str, root: Path) -> str | None:
     """Path inside the project, with symlinked parents resolved."""
     full = Path(path) if os.path.isabs(path) else root / path
     try:
-        return str((full.parent.resolve() / full.name).relative_to(root))
+        place = full.resolve() if full.name == ".." else full.parent.resolve() / full.name
+        return str(place.relative_to(root))
     except (ValueError, OSError):
         return None
 

@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 from . import __version__, diagnostics, install, store, usage
-from .snapshots import SnapshotError, data_dir, find_root
+from .snapshots import SnapshotError, Snapshots, data_dir, find_root, is_too_broad
 
 COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
 MARKS = {"prompt": ("›", 36), "outside": ("✎", 33), "rewind": ("↺", 35)}
@@ -84,8 +84,18 @@ def describe(row) -> str:
 
 
 def cmd_install(args) -> int:
-    path = install.settings_path(args.everywhere, find_root(os.getcwd()))
+    root = find_root(os.getcwd())
+    path = install.settings_path(args.everywhere, root)
     install.install(path)
+    if not args.everywhere and not is_too_broad(root):
+        # Hooks only get two seconds, which a large project's first snapshot can exceed.
+        print("Taking the first snapshot…", flush=True)
+        try:
+            snaps = Snapshots(root)
+            with store.storage_lock(), snaps.lock():
+                snaps.take()
+        except (SnapshotError, RuntimeError, OSError) as error:
+            print(f"Could not take it yet, so the first session will try again: {error}", file=sys.stderr)
     print(f"Recording is on. Hooks added to {path}\nStart a new Claude Code session, then run: midnight open")
     return 0
 
@@ -153,7 +163,6 @@ def cmd_blame(args) -> int:
 
 
 def cmd_show(args) -> int:
-    from .snapshots import Snapshots
     session = pick(args.session)
     with store.connect() as db:
         row = store.step(db, session["id"], args.step)

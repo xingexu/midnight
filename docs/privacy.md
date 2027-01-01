@@ -10,8 +10,10 @@ your model provider.
 
 - Snapshots contain **actual file bytes**, including uncommitted and untracked
   files. They are neither redacted nor encrypted by Midnight.
+- `midnight install` takes the first snapshot right away. Add `.midnightignore`
+  before running it.
 - Each snapshot skips files excluded by project gitignore rules, common dependency
-  directories, local Claude settings, `.env` and `.env.*`, common key files and files
+  directories, files it has no permission to read, local Claude settings, `.env` and `.env.*`, common key files and files
   larger than 20 MiB. Global Git excludes and your repository's private
   `.git/info/exclude` belong to a separate Git store.
 - Add a plain `.midnightignore` at the project root. Use one Git ignore pattern
