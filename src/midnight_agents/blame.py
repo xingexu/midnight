@@ -109,7 +109,18 @@ def blame(session_id: str, command: str, every: bool = False, timeout: float = 3
             passes(at)
     if passes(last):
         return verdict
-    if every or not passes(0):
+    # A multi-file rename may briefly fail and then recover. Probe the last
+    # successful run of this exact command before assuming one transition.
+    good = 0
+    if not every:
+        checkpoint = next((row["tree_after"] for row in reversed(rows)
+                           if row["tool"] == "Bash" and row["state"] == "ok"
+                           and row["summary"] == command and row["tree_after"] != points[last][1]), None)
+        if checkpoint:
+            probe = max((i for i, (_, tree) in enumerate(points) if tree == checkpoint), default=0)
+            if passes(probe):
+                good = probe
+    if every or not passes(good):
         # The latest passing point; the step after it is where things went wrong.
         good = next((at for at in range(last, -1, -1) if passes(at)), None)
         if good is None:
@@ -117,7 +128,7 @@ def blame(session_id: str, command: str, every: bool = False, timeout: float = 3
             return verdict
         bad = good + 1
     else:
-        good, bad = 0, last
+        bad = last
         while bad - good > 1:
             middle = (good + bad) // 2
             good, bad = (middle, bad) if passes(middle) else (good, middle)

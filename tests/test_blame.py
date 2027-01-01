@@ -89,3 +89,12 @@ def test_src_layout_uses_snapshot_before_current_imports(agent, monkeypatch):
     step = agent.steps()[-1]["seq"]
     result = blame(agent.session, """python3 -c 'import shop; assert shop.total == 1'""")
     assert (result.kind, result.step) == ("broke", step)
+
+
+def test_successful_test_run_between_two_failures(agent):
+    command = "grep -q one app.py"
+    agent.write("app.py", "broken")
+    agent.write("app.py", "one again")
+    agent.bash(command, lambda: None)
+    agent.write("app.py", "second failure")
+    assert blame(agent.session, command).step == 4
