@@ -747,9 +747,11 @@ function drawDiff(into,d){
     if(head){
       if(line.startsWith("+++ ")&&line!=="+++ /dev/null")body.name.textContent=line.slice(6).trimEnd();
       else if(line.startsWith("--- ")&&line!=="--- /dev/null")body.name.textContent=line.slice(6).trimEnd();
-      else if(line.startsWith("deleted file"))body.gone=true;
+      else if(/^(new file mode|deleted file mode|old mode|new mode) /.test(line)){
+        body.append(el("pre","h",line));
+      }
       else if(line.startsWith("Binary files"))body.append(el("pre","h","Binary file changed"));
-      if(!line.startsWith("@@"))continue; if(body.gone)body.name.append(" (deleted)"); head=false}
+      if(!line.startsWith("@@"))continue; head=false}
     body.append(el("pre",line[0]==="+"?"a":line[0]==="-"?"d":line[0]==="@"?"h":"",line||" "))}
   if(d.cut)into.append(el("p","meta","This change is very large, so only the first part is shown."))}
 
