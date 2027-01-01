@@ -138,7 +138,11 @@ def rewind(session_id: str, seq: int, apply: bool, expect_head: str | None = Non
             places = {p: inside(root, p) for p in result.remove}
             for path in result.restore:  # Check before changing anything.
                 if not any(str(parent) in places for parent in Path(path).parents):
-                    inside(root, path)
+                    parent = inside(root, path).parent
+                    while parent != root and not os.path.lexists(parent):
+                        parent = parent.parent
+                    if not parent.is_dir() or not os.access(parent, os.W_OK | os.X_OK):
+                        raise RuntimeError(f"Cannot restore {path}: {parent} is not a writable folder.")
             for place in places.values():
                 if not os.access(place.parent, os.W_OK | os.X_OK):
                     raise RuntimeError(f"Cannot remove {place}: its parent is read-only.")

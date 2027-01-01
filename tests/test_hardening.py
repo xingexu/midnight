@@ -143,3 +143,19 @@ def test_install_reports_invalid_ignore_encoding(tmp_path, monkeypatch, capsys):
     (tmp_path / ".midnightignore").write_bytes(b"private/\xff")
     assert cli.main(["install"]) == 0
     assert "Save .midnightignore as UTF-8" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root bypasses directory permissions")
+def test_unwritable_restore_stops_rewind_before_unrelated_delete(agent):
+    agent.save("locked/file.txt", "original")
+    agent.write("locked/file.txt", "edited")
+    agent.write("new.txt", "keep")
+    folder = agent.root / "locked"
+    folder.chmod(0o555)
+    try:
+        with pytest.raises(RuntimeError, match="Cannot restore"):
+            rewind(agent.session, 2, apply=True)
+        assert agent.read("new.txt") == "keep"
+        assert agent.read("locked/file.txt") == "edited"
+    finally:
+        folder.chmod(0o755)
