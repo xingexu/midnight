@@ -102,6 +102,37 @@ def show_diff(session_id: str, seq: int) -> dict:
     return {"diff": text[:400_000], "cut": len(text) > 400_000}
 
 
+def compare_steps(session_id: str, start: int, end: int, path: str | None = None) -> dict:
+    """Compare recorded states, including the session baseline at step zero."""
+    with store.connect() as db:
+        session = store.session(db, session_id)
+
+        def tree(seq: int) -> str:
+            if seq == 0:
+                return session["start_tree"]
+            row = store.step(db, session["id"], seq)
+            if row["state"] == "running":
+                raise RuntimeError("Choose a completed step.")
+            return row["tree_after"]
+
+        before, after = tree(start), tree(end)
+        outside = {row["path"] for row in db.execute(
+            """SELECT DISTINCT f.path FROM files f JOIN steps s ON s.id = f.step_id
+               WHERE s.session_id = ? AND s.kind = 'outside' AND s.seq > ? AND s.seq <= ?""",
+            (session["id"], min(start, end), max(start, end)))}
+    snaps = Snapshots(Path(session["root"]))
+    counts = snaps.line_counts(before, after)
+    files = [{"path": name, "added": added, "removed": removed, "outside": name in outside}
+             for name, (added, removed) in counts.items()]
+    if not files:
+        return {"files": [], "diff": "", "cut": False}
+    selected = path if path is not None else files[0]["path"]
+    if selected not in counts:
+        raise LookupError("Choose a changed file.")
+    text = snaps.diff(before, after, selected)
+    return {"files": files, "diff": text[:400_000], "cut": len(text) > 400_000}
+
+
 def repair_prompt(session_id: str, step: int, command: str, output: str) -> str:
     """Build an editable excerpt from a confirmed regression, never a running tool."""
     def excerpt(text: str, limit: int) -> str:
@@ -177,6 +208,8 @@ def make_server(port: int = 0, live=None, *, demo_id: str | None = None) -> tupl
                     session["demo"] = True
                     session["test"] = session["test"] or "python3 -m unittest -q"
                 return session
+            case "GET", "/api/compare":
+                return compare_steps(ask["id"], int(ask["from"]), int(ask["to"]), ask.get("path"))
             case "GET", "/api/diff":
                 return show_diff(ask["id"], int(ask["step"]))
             case "GET", "/api/blame":

@@ -110,6 +110,31 @@ pre{font:12.5px/1.5 var(--mono);margin:0;white-space:pre-wrap;overflow-wrap:anyw
 .diff .a{background:var(--goodbg)}.diff .d{background:var(--badbg)}.diff .h{color:var(--soft);padding-top:6px}
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:20px 22px;width:min(520px,92vw);max-height:86vh}
 dialog::backdrop{background:#0008}
+#compare{width:min(980px,95vw);padding:18px}
+#compare[open]{display:flex;flex-direction:column;gap:14px}
+#compare h2{margin:0;flex:1}
+.compareRow{display:flex;align-items:center;gap:10px}
+#compare label{flex:1;min-width:0;color:var(--soft);font-size:13px}
+#compare select{display:block;width:100%;color:var(--ink);margin-top:4px}
+#swap{margin-top:22px}
+#comparison{display:grid;grid-template-columns:minmax(180px,28%) minmax(0,1fr);min-height:0;gap:12px}
+#compareFiles,#compareDiff{overflow:auto}
+#compareFiles button{display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;margin-bottom:5px}
+#compareFiles button[aria-pressed=true]{background:var(--pick);border-color:var(--orange)}
+#compareFiles small{display:block;color:var(--soft)}
+#compareDiff .box{margin-top:0}
+@media(max-width:650px){
+  #comparison{display:flex;flex-direction:column}
+  #compareFiles{max-height:18vh;flex:none}
+  #compareDiff{min-height:0}
+  #compare[open]{gap:10px;padding:12px;max-height:94dvh}
+  #compare .endpoints{display:grid;grid-template-columns:minmax(0,1fr) auto}
+  #compare label{display:grid;align-items:center;grid-template-columns:38px minmax(0,1fr)}
+  #compare select{padding:7px 4px;margin:0}
+  #compare #swap{grid-area:1/2/3/3;margin:0;transform:rotate(90deg)}
+  #compareDiff,#compareFiles{overscroll-behavior:contain}
+  #compare .compareRow{gap:5px}
+}
 dialog h2{margin-bottom:8px}dialog h3{font-size:13px;margin:14px 0 4px}
 dialog ul{margin:0;padding-left:18px;font:12.5px/1.6 var(--mono);overflow-wrap:anywhere}
 dialog p:last-child{display:flex;justify-content:flex-end;gap:8px;margin:20px 0 0}
@@ -202,12 +227,29 @@ body.demo{
     <div id="jumps" hidden>
       <button id="nextIssue">Next failure</button>
       <button id="latest">Latest step</button>
+      <button id="compareSteps">Compare steps</button>
     </div>
     <ol id="list"></ol>
   </div>
   <section id="detail"></section>
 </main>
 </div>
+<dialog id="compare" aria-labelledby="compareTitle">
+  <div class="compareRow">
+    <h2 id="compareTitle">Compare steps</h2>
+    <button id="closeCompare">Close</button>
+  </div>
+  <div class="compareRow endpoints">
+    <label>From<select id="fromStep"></select></label>
+    <button id="swap" aria-label="Swap steps" title="Swap steps">⇄</button>
+    <label>To<select id="toStep"></select></label>
+  </div>
+  <div id="compareStatus" role="status"></div>
+  <div id="comparison">
+    <div id="compareFiles" role="group" aria-label="Changed files"></div>
+    <div id="compareDiff"></div>
+  </div>
+</dialog>
 <dialog id="ask"></dialog>
 <dialog id="repair" aria-labelledby="repairTitle">
   <h2 id="repairTitle">Draft a fix</h2>
@@ -505,12 +547,12 @@ async function selectSession(id){
 }
 
 async function refresh(){
-  if(refreshing||document.hidden||$("repair").open||$("ask").open||$("session").disabled||sending)return;
+  if(refreshing||document.hidden||document.querySelector("dialog[open]")||$("session").disabled||sending)return;
   refreshing=true;
   const mine=turn;
   try{
     const all=await api("sessions");
-    if(mine!==turn||$("ask").open||sending)return;
+    if(mine!==turn||document.querySelector("dialog[open]")||sending)return;
     showSessions(all);
     const selected=all.find(s=>s.id===$("session").value);
     if(selected){
@@ -573,7 +615,8 @@ async function load(id,seq,poll=false){
     const failingEdit=step.passed===false&&step.files.length>0;
     return step.state==="failed"||failingStart||failingEdit?[index]:[];
   });
-  $("jumps").hidden=data.steps.length<2;
+  $("jumps").hidden=!data.steps.length;
+  $("compareSteps").disabled=!data.steps.some(step=>step.state!=="running");
   $("nextIssue").hidden=!failures.length;
   $("nextIssue").textContent="Next failure ("+failures.length+")";
   $("nextIssue").title="Jump to the next failed tool or failing test result";
@@ -710,6 +753,69 @@ function drawDiff(into,d){
     body.append(el("pre",line[0]==="+"?"a":line[0]==="-"?"d":line[0]==="@"?"h":"",line||" "))}
   if(d.cut)into.append(el("p","meta","This change is very large, so only the first part is shown."))}
 
+const fromStep=$("fromStep"), toStep=$("toStep");
+let comparisonRequest=0;
+
+async function compare(path){
+  const request=++comparisonRequest;
+  const files=$("compareFiles"), diff=$("compareDiff"), status=$("compareStatus");
+  const query=new URLSearchParams({id:data.id,from:fromStep.value,to:toStep.value});
+  if(path!==undefined)query.set("path",path);
+  else files.replaceChildren();
+  diff.replaceChildren();
+  status.textContent="Comparing snapshots…";
+  try{
+    const result=await api("compare?"+query);
+    if(request!==comparisonRequest)return;
+    const entries=result.files;
+    if(!entries.length){
+      status.textContent="No file changes between these snapshots.";
+      return;
+    }
+    const sum=key=>entries.reduce((total,file)=>total+file[key],0);
+    status.replaceChildren(plural(entries.length,"changed file")+" · ",
+      el("span","add","+"+sum("added"))," ",el("span","del","−"+sum("removed")));
+    if(path===undefined){
+      files.replaceChildren(...entries.map(file=>{
+        const counts=el("small","",el("span","add","+"+file.added)," ",el("span","del","−"+file.removed),
+          file.outside?" · Edited outside Claude":"");
+        const button=el("button","",file.path,counts);
+        button.dataset.path=file.path;
+        button.onclick=()=>compare(file.path);
+        return button;
+      }));
+      files.scrollTop=0;
+    }
+    const selected=path??entries[0].path;
+    for(const button of files.children)button.setAttribute("aria-pressed",String(button.dataset.path===selected));
+    drawDiff(diff,result);
+    diff.scrollTop=0;
+  }catch(error){
+    if(request===comparisonRequest)status.textContent=error.message;
+  }
+}
+
+$("compareSteps").onclick=()=>{
+  const steps=data.steps.filter(step=>step.state!=="running");
+  for(const select of [fromStep,toStep]){
+    select.replaceChildren(new Option("Session start","0"),...steps.map(step=>
+      new Option("After #"+step.seq+" · "+label(step).slice(0,100),step.seq)));
+  }
+  const current=data.steps[at];
+  const latest=steps[steps.length-1];
+  fromStep.value=current.state==="running"||current===latest?"0":String(current.seq);
+  toStep.value=String(latest.seq);
+  $("compare").showModal();
+  compare();
+};
+fromStep.onchange=toStep.onchange=()=>compare();
+$("swap").onclick=()=>{
+  [fromStep.value,toStep.value]=[toStep.value,fromStep.value];
+  compare();
+};
+$("closeCompare").onclick=()=>$("compare").close();
+$("compare").onclose=()=>{comparisonRequest++};
+
 async function preview(what){
   const id=data.id;
   const box=$("ask"), close=el("button","","Cancel"); close.onclick=()=>box.close();
@@ -817,7 +923,7 @@ $("redirect").onsubmit=e=>{
   if(message)sendRedirect({message});
 };
 $("session").onchange=e=>selectSession(e.target.value); $("slide").oninput=e=>go(+e.target.value);
-addEventListener("keydown",e=>{if(/INPUT|TEXTAREA|SELECT|BUTTON|SUMMARY/.test(e.target.tagName)||$("ask").open||!data)return;
+addEventListener("keydown",e=>{if(/INPUT|TEXTAREA|SELECT|BUTTON|SUMMARY/.test(e.target.tagName)||document.querySelector("dialog[open]")||!data)return;
   if(e.key==="/"&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
     e.preventDefault();
     queryField.focus();

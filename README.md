@@ -91,6 +91,8 @@ this opens a local dashboard and starts a fresh claude agent sdk session. it use
 
 filter open sessions by project, path, session id, prompt title or running tool. press escape in the filter to clear it. **review requests** jumps back to pending live permissions and questions from any session.
 
+Use **Compare steps** to see the net changes between two recorded snapshots. Choose the session start or any completed step on each side. Select a file to inspect its diff, or swap the steps to reverse the comparison. The file list flags changes that included edits outside Claude.
+
 press `/` from the timeline to search commands, file paths, prompts, replies and subagent ids. type `#12` to find step 12. enter and shift+enter cycle through matches. escape clears the search. **next failure** cycles through failed tools and failing snapshots, and **latest step** takes you back to the end.
 
 keep the terminal running. ctrl+c closes the session. use the link from that terminal for live controls.

@@ -158,3 +158,23 @@ def test_repair_prompt_is_redacted_and_not_sent(agent, ask):
     assert len(prompt) <= 2000
     assert ask("/api/session?id=session-1")[1]["redirect"] is None
     assert ask("/api/redirect", {"id": agent.session, "message": prompt})[0] == 200
+
+
+def test_compare_snapshots_in_both_directions(agent, ask):
+    agent.write("app.py", "two\n")
+    agent.save("my notes.txt", "mine\n")
+    agent.write("app.py", "one\n")
+    url = "/api/compare?id=session-1"
+    status, net = ask(url + "&from=0&to=3")
+    assert status == 200
+    assert net["files"] == [{"path": "my notes.txt", "added": 1, "removed": 0, "outside": True}]
+    assert "+mine" in net["diff"]
+    reverse = ask(url + "&from=3&to=1&path=my%20notes.txt")[1]
+    assert len(reverse["files"]) == 2
+    assert "-mine" in reverse["diff"] and "app.py" not in reverse["diff"]
+    assert not ask(url + "&from=1&to=1")[1]["files"]
+    assert ask(url + "&from=0&to=3&path=app.py")[0] == 409
+    assert ask(url + "&from=0&to=99")[0] == 409
+    agent.begin("Write", file_path="app.py")
+    assert ask(url + "&from=0&to=4")[0] == 409
+    assert agent.read("my notes.txt") == "mine\n"
