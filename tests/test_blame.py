@@ -79,3 +79,40 @@ def test_installed_packages_are_available(agent):
     agent.save("node_modules/thing/index.js", "x\n")
     agent.write("app.py", "good\n")
     assert blame(agent.session, "test -f node_modules/thing/index.js").kind == "passing"
+
+
+def test_src_layout_uses_snapshot_before_current_imports(agent, monkeypatch):
+    agent.save("pyproject.toml", "[project]\n")
+    agent.save("src/shop.py", "total = 1\n")
+    monkeypatch.setenv("PYTHONPATH", str(agent.root / "src"))
+    agent.write("src/shop.py", "total = 2\n")
+    step = agent.steps()[-1]["seq"]
+    result = blame(agent.session, """python3 -c 'import shop; assert shop.total == 1'""")
+    assert (result.kind, result.step) == ("broke", step)
+
+
+def test_successful_test_run_between_two_failures(agent):
+    command = "grep -q one app.py"
+    agent.write("app.py", "broken")
+    agent.write("app.py", "one again")
+    agent.bash(command, lambda: None)
+    agent.write("app.py", "second failure")
+    assert blame(agent.session, command).step == 4
+
+
+def test_initial_failure_still_searches_backwards_after_checkpoint(agent):
+    agent.write("app.py", "good")
+    agent.bash(CHECK, lambda: None)
+    for value in ("bad", "bad again", "good again", "broken", "still broken"):
+        agent.write("app.py", value)
+    assert blame(agent.session, CHECK).step == 6
+
+
+def test_unavailable_optional_checkpoint_falls_back_to_normal_search(agent):
+    command = "if grep -q unavailable app.py; then exit 125; fi; grep -q one app.py"
+    agent.write("app.py", "unavailable")
+    agent.bash(command, lambda: None)
+    agent.write("app.py", "one again")
+    agent.write("app.py", "one more")
+    agent.write("app.py", "broken")
+    assert blame(agent.session, command).step == 5

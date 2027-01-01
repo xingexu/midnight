@@ -23,13 +23,49 @@ input[type=text],select{background:var(--panel);border:1px solid var(--line);bor
 header{display:flex;gap:14px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 h1{font-size:15px;margin:0;display:flex;gap:8px;align-items:center}
 h1 i{width:16px;height:16px;border-radius:50%;box-shadow:inset -5px -2px 0 0 var(--orange)}
-#slogan{color:var(--soft)}
+#session{max-width:min(100%,360px)}
+#search{max-width:100%;width:160px}
+#agents{display:flex;gap:10px;padding:12px 20px;overflow:auto;flex:none}
+#agents button{width:230px;flex:none;text-align:left;padding:10px 12px}
+#agents button[aria-pressed=true]{border-color:var(--orange);background:var(--pick)}
+#agents strong,#agents span{display:block;overflow:hidden;text-overflow:ellipsis}
+#agents small{font:12px var(--mono);color:var(--soft)}
+#agents .busy{color:var(--good)}
+#steer{background:var(--panel);padding:12px 20px;border-block:1px solid var(--line)}
+#redirect{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+textarea{background:var(--panel);color:var(--ink);font:inherit;border:1px solid var(--line);border-radius:6px;padding:7px 10px;resize:vertical}
+#instruction{flex:1 1 240px;min-width:0;max-width:100%}
+#verdict button{margin-left:8px}
+#repair{width:min(690px,94vw)}
+#repair textarea{width:100%;height:38vh;font:14px/1.5 var(--mono);margin-top:12px}
+#repair footer{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px}
+#repairStatus{margin-right:auto;align-self:center}
+#repairStatus.bad{color:var(--bad)}
+#target{font-weight:600;overflow-wrap:anywhere}
+#receipt,#error{overflow-wrap:anywhere}
+#livePanel{max-height:27vh;overflow:auto;margin-top:8px}
+#reply{padding:10px 12px;border-left:3px solid var(--orange);background:var(--bg)}
+#reply:empty,#livePanel:empty{display:none}
+#permissions article{border-top:1px solid var(--line);padding:10px 0}
+#permissions pre{margin:8px 0}
+#permissions fieldset{border:0;padding:8px 0;margin:0;min-width:0}
+#permissions legend{font-weight:600}
+#permissions label{display:block;margin:5px 0;overflow-wrap:anywhere}
+#permissions input[type=text]{width:min(480px,100%)}
+#permissions button{margin-right:8px}
+#stopTurn{color:var(--bad)}
+#receipt button{margin-left:10px}
+#receipt pre{max-height:16vh;overflow:auto;margin-top:6px;color:var(--ink)}
+#connection:empty,#error:empty{display:none}
+#connection,#error{color:var(--bad)}
+#list .agent{font:11px var(--mono);color:var(--you);margin-right:6px}
 #session{flex:1 1 260px;max-width:560px}
 #totals{color:var(--soft);margin-left:auto;font-variant-numeric:tabular-nums}
 #finder{display:flex;gap:8px;align-items:center;padding:14px 20px 0;flex-wrap:wrap}
 #finder input{flex:1 1 220px;max-width:420px;font-family:var(--mono);font-size:13px}
 #finder label{font-weight:600}
 #verdict{padding:10px 20px 0;min-height:32px;overflow-wrap:anywhere}
+#verdict:empty{display:none}
 #verdict b{color:var(--bad)}
 #deck{padding:8px 20px 12px;border-bottom:1px solid var(--line)}
 #bars{display:flex;align-items:flex-end;gap:2px;height:64px}
@@ -39,8 +75,17 @@ h1 i{width:16px;height:16px;border-radius:50%;box-shadow:inset -5px -2px 0 0 var
 #slide{width:100%;margin:8px 0 0;accent-color:var(--orange)}
 #key{display:flex;gap:16px;color:var(--soft);font-size:12px;flex-wrap:wrap}
 #key span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;background:var(--c)}
-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(260px,380px) 1fr}
-#list{overflow:auto;border-right:1px solid var(--line);margin:0;padding:6px 0;list-style:none}
+main{flex:1;min-height:200px;display:grid;grid-template-columns:minmax(260px,380px) 1fr}
+#stepSearch{display:flex;align-items:center;gap:5px;padding:6px 10px 0;border-right:1px solid var(--line)}
+#stepQuery{flex:1;width:0}
+#stepSearch button{padding:6px 9px}
+#stepCount{font:12px var(--mono);color:var(--soft)}
+#list li.hit .n{color:var(--orange);font-weight:700;text-decoration:underline}
+#excerpt{overflow-wrap:anywhere;background:var(--pick);padding:8px 10px;margin-top:12px;font:13px/1.5 var(--mono);border-radius:6px}
+#history{display:flex;flex-direction:column;min-height:0}
+#jumps{display:flex;gap:6px;padding:6px 10px;border-right:1px solid var(--line);flex-wrap:wrap}
+#jumps button{padding:4px 8px;font-size:13px}
+#list{flex:1;overflow:auto;border-right:1px solid var(--line);margin:0;padding:6px 0;list-style:none}
 #list li{display:grid;grid-template-columns:34px 1fr auto;gap:8px;padding:6px 14px 6px 8px;cursor:pointer;border-left:3px solid transparent}
 #list li:hover{background:var(--panel)}
 #list li.now{background:var(--pick);border-color:var(--orange)}
@@ -65,39 +110,159 @@ pre{font:12.5px/1.5 var(--mono);margin:0;white-space:pre-wrap;overflow-wrap:anyw
 .diff .a{background:var(--goodbg)}.diff .d{background:var(--badbg)}.diff .h{color:var(--soft);padding-top:6px}
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:20px 22px;width:min(520px,92vw);max-height:86vh}
 dialog::backdrop{background:#0008}
+#compare{width:min(980px,95vw);padding:18px}
+#compare[open]{display:flex;flex-direction:column;gap:14px}
+#compare h2{margin:0;flex:1}
+.compareRow{display:flex;align-items:center;gap:10px}
+#compare label{flex:1;min-width:0;color:var(--soft);font-size:13px}
+#compare select{display:block;width:100%;color:var(--ink);margin-top:4px}
+#swap{margin-top:22px}
+#comparison{display:grid;grid-template-columns:minmax(180px,28%) minmax(0,1fr);min-height:0;gap:12px}
+#compareFiles,#compareDiff{overflow:auto}
+#compareFiles button{display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;margin-bottom:5px}
+#compareFiles button[aria-pressed=true]{background:var(--pick);border-color:var(--orange)}
+#compareFiles small{display:block;color:var(--soft)}
+#compareDiff .box{margin-top:0}
+@media(max-width:650px){
+  #comparison{display:flex;flex-direction:column}
+  #compareFiles{max-height:18vh;flex:none}
+  #compareDiff{min-height:0}
+  #compare[open]{gap:10px;padding:12px;max-height:94dvh}
+  #compare .endpoints{display:grid;grid-template-columns:minmax(0,1fr) auto}
+  #compare label{display:grid;align-items:center;grid-template-columns:38px minmax(0,1fr)}
+  #compare select{padding:7px 4px;margin:0}
+  #compare #swap{grid-area:1/2/3/3;margin:0;transform:rotate(90deg)}
+  #compareDiff,#compareFiles{overscroll-behavior:contain}
+  #compare .compareRow{gap:5px}
+}
 dialog h2{margin-bottom:8px}dialog h3{font-size:13px;margin:14px 0 4px}
 dialog ul{margin:0;padding-left:18px;font:12.5px/1.6 var(--mono);overflow-wrap:anywhere}
 dialog p:last-child{display:flex;justify-content:flex-end;gap:8px;margin:20px 0 0}
 #empty{padding:60px 24px;max-width:560px;margin:0 auto}
 [hidden]{display:none!important}
-@media(max-width:760px){body{height:auto}main{display:block}#list{max-height:260px;border-right:0;border-bottom:1px solid var(--line)}#totals{margin-left:0}}
+@media(max-width:760px){body{height:auto}main{display:block}#list{flex:auto;max-height:260px;border-right:0;border-bottom:1px solid var(--line)}#totals{margin-left:0}}
+body.demo{
+  color-scheme:dark;--bg:#09090b;--panel:#131315;--ink:#fafafa;--soft:#aaaab2;--line:#303034;
+  --orange:#fff;--on:#101012;--good:#88e7bf;--bad:#ff948f;--goodbg:#143128;--badbg:#422023;
+  --you:#e0c190;--idle:#45454b;--pick:#242429
+}
+.demo header{padding:16px 22px;gap:20px}
+.demo h1{font:normal 26px Georgia,serif;letter-spacing:-1px}
+.demo #session,.demo #totals{display:none}
+#demoName{color:var(--soft);font:13px var(--mono)}
+.demo #finder{padding:20px 22px 6px;gap:12px}
+.demo #test{background:var(--panel);font-size:14px}
+.demo #deck{padding:12px 22px 16px}
+.demo #bars{gap:6px}
+.demo #bars div{border-radius:4px 4px 1px 1px}
+.demo #verdict:not(:empty){padding:16px 22px;font-size:16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.demo #list li{padding-block:10px}
+.demo #list .n{font:13px/1.6 var(--mono)}
+.demo #history{padding-top:8px}
+.demo #detail{padding-top:22px}
+.demo pre{font-size:14px}
+.demo .box{border-radius:12px}
+.demo dialog{padding:26px;border-radius:16px}
+.demo dialog::backdrop{background:#0009;backdrop-filter:blur(4px)}
+.demo dialog h3{color:var(--soft)}
+.demo dialog ul{font-size:15px}
+.demo .passText{color:var(--good)}
+@media(min-width:761px){.demo main{grid-template-columns:minmax(290px,32%) minmax(0,1fr)}}
+@media(max-width:760px){.demo #test{flex-basis:100%;max-width:none}.demo #list{max-height:200px}}
 </style>
 </head>
 <body>
 <header>
   <h1><i></i>Midnight</h1>
-  <span id="slogan">Don’t let your agents go dark.</span>
+  <span id="demoName" hidden>Corner shop · Scripted demo</span>
+
+  <input type="text" id="search" aria-label="Filter open sessions" placeholder="Filter open sessions" autocomplete="off">
+  <button id="attention" class="main" hidden></button>
   <select id="session" aria-label="Session"></select>
+  <span id="connection" role="status"></span>
+  <span id="error" role="alert"></span>
   <span id="totals"></span>
+  <button id="toggleTests" aria-expanded="false" hidden>Show tests</button>
 </header>
 <div id="empty" hidden></div>
 <div id="app" hidden style="display:contents">
+<nav id="agents" aria-label="Open sessions"></nav>
+<section id="steer">
+  <form id="redirect">
+    <label id="target" for="instruction"></label>
+    <textarea rows="1" id="instruction" maxlength="2000" required autocomplete="off" placeholder="Give the main agent a new direction…"></textarea>
+    <button class="main" id="send">Queue redirect</button>
+    <button type="button" id="stopTurn" hidden>Stop turn</button>
+  </form>
+  <div id="receipt" role="status" class="meta"></div>
+  <div id="livePanel" hidden>
+    <div id="permissions"></div>
+    <pre id="reply"></pre>
+  </div>
+</section>
+<div id="tests">
 <form id="finder">
   <label for="test">What broke my tests?</label>
   <input type="text" id="test" placeholder="pytest -q" autocomplete="off" spellcheck="false">
   <button class="main" id="find">Find the step</button>
   <button type="button" id="every" title="Slower: runs the tests on every version">Test every step</button>
 </form>
-<div id="verdict" role="status"></div>
+
 <section id="deck">
   <div id="bars"></div>
   <input type="range" id="slide" min="0" value="0" aria-label="Move through the session">
   <div id="key"><span style="--c:var(--good)">Tests pass</span><span style="--c:var(--bad)">Tests fail</span><span style="--c:var(--idle)">Not tested</span>
   <span style="--c:transparent">Taller means more lines changed</span></div>
 </section>
-<main><ol id="list"></ol><section id="detail"></section></main>
 </div>
+<div id="verdict" role="status"></div>
+<main>
+  <div id="history">
+    <div id="stepSearch" role="search" aria-label="Timeline">
+      <input id="stepQuery" type="text" aria-label="Search timeline" placeholder="Find in timeline  /" autocomplete="off" maxlength="200" title="Find a file, tool, prompt, reply, or #step">
+      <span id="stepCount" role="status"></span>
+      <button id="prevHit" aria-label="Previous match" title="Previous match (Shift+Enter)" hidden>↑</button>
+      <button id="nextHit" aria-label="Next match" title="Next match (Enter)" hidden>↓</button>
+    </div>
+    <div id="jumps" hidden>
+      <button id="nextIssue">Next failure</button>
+      <button id="latest">Latest step</button>
+      <button id="compareSteps">Compare steps</button>
+    </div>
+    <ol id="list"></ol>
+  </div>
+  <section id="detail"></section>
+</main>
+</div>
+<dialog id="compare" aria-labelledby="compareTitle">
+  <div class="compareRow">
+    <h2 id="compareTitle">Compare steps</h2>
+    <button id="closeCompare">Close</button>
+  </div>
+  <div class="compareRow endpoints">
+    <label>From<select id="fromStep"></select></label>
+    <button id="swap" aria-label="Swap steps" title="Swap steps">⇄</button>
+    <label>To<select id="toStep"></select></label>
+  </div>
+  <div id="compareStatus" role="status"></div>
+  <div id="comparison">
+    <div id="compareFiles" role="group" aria-label="Changed files"></div>
+    <div id="compareDiff"></div>
+  </div>
+</dialog>
 <dialog id="ask"></dialog>
+<dialog id="repair" aria-labelledby="repairTitle">
+  <h2 id="repairTitle">Draft a fix</h2>
+  <p class="meta" id="repairTarget"></p>
+  <p class="meta">Review the excerpts for sensitive data before copying or sending.</p>
+  <textarea id="repairText" aria-label="Repair prompt" spellcheck="false"></textarea>
+  <footer>
+    <span id="repairStatus" role="status"></span>
+    <button id="closeRepair">Close</button>
+    <button id="copyRepair">Copy prompt</button>
+    <button class="main" id="useRepair">Add to draft</button>
+  </footer>
+</dialog>
 <script>
 "use strict";
 const $=id=>document.getElementById(id), key=location.hash.slice(1);
@@ -112,18 +277,328 @@ const label=s=>s.kind==="outside"?"Edited outside the agent: "+s.summary:s.kind=
 const size=s=>s.files.reduce((n,f)=>n+f.added+f.removed,0);
 const say=(...x)=>$("verdict").replaceChildren(...x);
 
-async function start(){
-  const all=await api("sessions");
-  if(!all.length){$("empty").hidden=false;$("empty").append(el("h2","","Nothing recorded yet"),
-    el("p","","In your project, run “midnight install”, start a new Claude Code session, then reload this page."));return}
-  $("app").hidden=false;
-  for(const s of all){const o=el("option","",`${s.project}: ${s.title||"untitled"} (${plural(s.steps,"step")})`);o.value=s.id;$("session").append(o)}
-  await load(all[0].id)}
+const drafts=new Map();
+let live={}, liveRequest=0;
+const inLive=()=>!!data&&data.id===live.id;
+const liveLabels={ready:"Ready",working:"Working",interrupting:"Interrupting…",disconnected:"Disconnected"};
 
-async function load(id,seq){
-  const mine=++turn, fresh=await api("session?id="+encodeURIComponent(id)); if(mine!==turn)return;
-  const same=data&&data.id===id; if(!same){say();$("test").value=fresh.test||""}
-  const follow=same&&at===data.steps.length-1; data=fresh; version=stamp(fresh);
+function permissionRow(p){
+  const row=el("article");
+  const deny=el("button","","Deny");
+  deny.onclick=()=>sendRedirect({action:"deny",ticket:p.ticket});
+  if(p.tool!=="AskUserQuestion"){
+    const allow=el("button","","Allow once");
+    allow.onclick=()=>sendRedirect({action:"allow",ticket:p.ticket});
+    row.append(el("strong","",p.tool+" · "+(p.agent||"Main agent")+" requests permission"),
+      el("pre","",p.input),allow,deny);
+    return row;
+  }
+  const fields=JSON.parse(p.input).questions.map((q,index)=>{
+    const group=el("fieldset","",el("legend","",q.question));
+    const custom=el("input");
+    custom.type="text";
+    custom.placeholder="Or type your own answer";
+    custom.maxLength=2000;
+    custom.setAttribute("aria-label","Custom answer for "+q.question);
+    const choices=q.options.map(option=>{
+      const input=el("input");
+      input.type=q.multiSelect?"checkbox":"radio";
+      input.name=p.ticket+"-"+index;
+      input.value=option.label;
+      input.onchange=()=>{custom.value=""};
+      const choice=el("label","",input," ",option.label,option.description?" — "+option.description:"");
+      if(option.preview)choice.append(el("pre","",option.preview));
+      group.append(choice);
+      return input;
+    });
+    custom.oninput=()=>choices.forEach(input=>input.checked=false);
+    group.append(custom);
+    row.append(group);
+    return ()=>[q.question,custom.value.trim()||choices.filter(c=>c.checked).map(c=>c.value).join(", ")];
+  });
+  const warning=el("div","meta");
+  warning.setAttribute("role","alert");
+  row.oninput=()=>{warning.textContent=""};
+  const submit=el("button","main","Send answers");
+  submit.onclick=()=>{
+    const answers=Object.fromEntries(fields.map(read=>read()));
+    if(Object.values(answers).some(answer=>!answer)){
+      warning.textContent="Answer each question before submitting.";
+      return;
+    }
+    warning.textContent="";
+    sendRedirect({action:"answer",ticket:p.ticket,answers});
+  };
+  row.append(warning,submit,deny);
+  return row;
+}
+
+function renderLive(){
+  const working=live.phase==="working";
+  $("send").textContent=working?"Interrupt & redirect":"Send";
+  $("send").disabled=sending||(!working&&live.phase!=="ready");
+  $("stopTurn").hidden=!working;
+  $("stopTurn").disabled=sending;
+  $("receipt").textContent=["Live Claude",liveLabels[live.phase],live.error].filter(Boolean).join(" · ");
+  const panel=$("livePanel"), permissions=$("permissions");
+  const follow=panel.scrollHeight-panel.scrollTop-panel.clientHeight<24;
+  if($("reply").textContent!==live.reply)$("reply").textContent=live.reply;
+  const tickets=live.permissions.map(p=>p.ticket).join(",");
+  if(permissions.dataset.tickets!==tickets){
+    permissions.dataset.tickets=tickets;
+    const existing=new Map([...permissions.children].map(row=>[row.dataset.ticket,row]));
+    permissions.replaceChildren(...live.permissions.map(p=>{
+      const row=existing.get(p.ticket)||permissionRow(p);
+      row.dataset.ticket=p.ticket;
+      return row;
+    }));
+    panel.scrollTop=0;
+  }
+  if(!tickets&&follow)panel.scrollTop=panel.scrollHeight;
+}
+
+async function pollLive(){
+  if(sending||document.hidden||!live.id)return;
+  const mine=++liveRequest;
+  try{
+    const fresh=await api("live");
+    if(mine!==liveRequest)return;
+    live=fresh;
+    updateAttention();
+    if(inLive())renderLive();
+  }catch(e){$("connection").textContent=e.message}
+}
+
+let sending=false, roster="", refreshing=false;
+
+function updateAttention(){
+  const count=live.permissions?.length||0;
+  $("attention").hidden=!count;
+  $("attention").textContent="Review requests ("+count+")";
+  document.title=count?"("+count+") Claude needs input · Midnight":"Midnight";
+}
+
+$("attention").onclick=async()=>{
+  if($("session").disabled||sending)return;
+  if(!inLive())await selectSession(live.id);
+  if(inLive()){
+    $("livePanel").scrollTop=0;
+    const first=$("permissions").firstElementChild;
+    if(!first)return;
+    const target=first.querySelector("input,button");
+    if(target.getBoundingClientRect().bottom>$("livePanel").getBoundingClientRect().bottom){
+      first.tabIndex=-1;
+      first.focus({preventScroll:true});
+      $("livePanel").scrollIntoView({block:"nearest"});
+    }else{
+      target.focus();
+    }
+  }
+};
+
+function filterCards(){
+  const query=$("search").value.trim().toLowerCase();
+  const cards=$("agents").querySelectorAll("button");
+  let matches=0;
+  for(const card of cards){
+    card.hidden=!card.title.toLowerCase().includes(query);
+    if(!card.hidden)matches++;
+  }
+  $("noMatches").hidden=!!matches;
+}
+
+$("search").oninput=filterCards;
+$("search").onkeydown=e=>{
+  if(e.key==="Escape"){
+    $("search").value="";
+    filterCards();
+  }
+};
+
+const prefixCounts=new Map();
+function sessionLabel(id){
+  const prefix=id.slice(0,8);
+  return prefixCounts.get(prefix)>1?id:prefix;
+}
+
+function showSessions(all){
+  const selected=$("session").value;
+  const stamp=JSON.stringify([all,selected,Math.floor(Date.now()/10000)]);
+  if(stamp===roster&&selected)return;
+  roster=stamp;
+  $("empty").hidden=!!all.length;
+  $("app").hidden=!all.length||!data;
+  if(!all.length){
+    $("empty").replaceChildren(el("h2","","Waiting for a session"),
+      el("p","","Run midnight install in your project and start Claude Code. New sessions appear here automatically."));
+    data=null;
+    $("totals").textContent="";
+  }
+  const id=all.some(s=>s.id===selected)?selected:all.find(s=>s.id===live.id)?.id||all[0]?.id;
+  // Demo sessions and imported histories can share the same short ID.
+  prefixCounts.clear();
+  for(const {id} of all){
+    const prefix=id.slice(0,8);
+    prefixCounts.set(prefix,(prefixCounts.get(prefix)||0)+1);
+  }
+  if(data)$("target").textContent=data.project+" · "+sessionLabel(data.id);
+  const cards=[], options=[];
+  for(const s of all){
+    const title=s.project+" · "+sessionLabel(s.id);
+    const status=s.id===live.id?"Live Claude":s.ended_at?"Ended":s.running?s.running+" running":"Open";
+    const option=el("option","",title+" · "+(s.title||"Untitled")+" ("+status+")");
+    option.value=s.id;
+    options.push(option);
+    if(s.ended_at)continue;
+    const minutes=Math.max(0,Math.floor((Date.now()/1000-s.activity)/60));
+    const age=minutes<1?"just now":minutes<60?minutes+"m ago":Math.floor(minutes/60)+"h ago";
+    const card=el("button","",el("strong","",title),el("span","",s.current_tool||s.title||"Untitled"),
+      el("small",s.running?"busy":"",status+" · "+age+(s.redirect==="queued"?" · queued":"")));
+    card.dataset.id=s.id;
+    card.title=[s.root,s.id,s.title,s.current_tool].filter(Boolean).join(" · ");
+    card.setAttribute("aria-pressed",String(s.id===id));
+    card.onclick=()=>selectSession(s.id);
+    cards.push(card);
+  }
+  $("session").replaceChildren(...options);
+  $("session").value=id||"";
+  $("agents").hidden=!cards.length;
+  $("search").hidden=!cards.length;
+  const empty=el("span","meta","No matching open sessions");
+  empty.id="noMatches";
+  const focused=document.activeElement?.dataset.id;
+  $("agents").replaceChildren(...cards,empty);
+  filterCards();
+  if(focused)cards.find(card=>card.dataset.id===focused)?.focus({preventScroll:true});
+}
+
+function showTests(show){
+  $("tests").hidden=!show;
+  $("toggleTests").textContent=show?"Hide tests":"Show tests";
+  $("toggleTests").setAttribute("aria-expanded",String(show));
+}
+$("toggleTests").onclick=()=>showTests($("tests").hidden);
+
+function renderRedirect(){
+  const r=data.redirect, pending=!inLive()&&r?.status==="queued";
+  $("livePanel").hidden=!inLive();
+  $("stopTurn").hidden=!inLive()||live.phase!=="working";
+  $("instruction").placeholder=inLive()?"Message Claude…":"Give the main agent a new direction…";
+  $("steer").hidden=!!data.ended_at&&!r;
+  $("redirect").hidden=!!data.ended_at||pending;
+  $("target").textContent=data.project+" · "+sessionLabel(data.id);
+  $("target").title=data.root+" · "+data.id;
+  $("instruction").disabled=sending;
+  if(inLive())return renderLive();
+  $("send").textContent="Queue redirect";
+  $("send").disabled=sending;
+  const hint="At the next main-agent hook. A proposed tool call will be blocked. Running tools can finish.";
+  const receipt=$("receipt");
+  if(!r){receipt.textContent=hint;return}
+  const state={queued:"Queued for "+$("target").textContent,sent:"Sent to hook",expired:"Expired at session end"};
+  receipt.replaceChildren(state[r.status]+" · "+new Date(r.updated_at*1000).toLocaleTimeString());
+  if(pending){
+    const cancel=el("button","","Cancel redirect");
+    cancel.disabled=sending;
+    cancel.onclick=()=>sendRedirect({cancel:r.ticket});
+    receipt.append(cancel);
+  }
+  receipt.append(el("pre","",r.message));
+  if(!pending&&!data.ended_at)receipt.append(el("div","",hint));
+}
+
+async function sendRedirect(body){
+  if(sending||data.id!==$("session").value)return;
+  const id=data.id;
+  $("error").textContent="";
+  sending=true;
+  renderRedirect();
+  try{
+    if(inLive()){
+      ++liveRequest;
+      const action=body.action||(live.phase==="working"?"redirect":"send");
+      live=await api("live",{id,revision:live.revision,...body,action});
+      updateAttention();
+    }else{
+      await api("redirect",{id,...body});
+    }
+    if(body.message){
+      drafts.delete(id);
+      if(data?.id===id){$("instruction").value="";resizeDraft()}
+    }
+    if($("session").value===id)await load(id,undefined,true);
+  }catch(e){$("error").textContent=e.message}
+  finally{sending=false;if(data)renderRedirect()}
+}
+
+async function selectSession(id){
+  $("session").value=id;
+  $("app").inert=true;
+  $("session").disabled=true;
+  try{
+    await load(id);
+  }catch(e){
+    $("session").value=data?.id||"";
+    $("error").textContent=e.message;
+  }finally{
+    $("session").disabled=false;
+    $("app").inert=false;
+  }
+}
+
+async function refresh(){
+  if(refreshing||document.hidden||document.querySelector("dialog[open]")||$("session").disabled||sending)return;
+  refreshing=true;
+  const mine=turn;
+  try{
+    const all=await api("sessions");
+    if(mine!==turn||document.querySelector("dialog[open]")||sending)return;
+    showSessions(all);
+    const selected=all.find(s=>s.id===$("session").value);
+    if(selected){
+      if(data?.id!==selected.id)await selectSession(selected.id);
+      else if(!data.ended_at||!selected.ended_at)await load(selected.id,undefined,true);
+    }
+    $("connection").textContent="";
+  }catch(e){$("connection").textContent="Refresh failed. "+e.message}
+  finally{
+    refreshing=false;
+  }
+}
+
+async function load(id,seq,poll=false){
+  const mine=++turn;
+  const fresh=await api("session?id="+encodeURIComponent(id));
+  if(mine!==turn||$("session").value!==id)return;
+  const same=data&&data.id===id;
+  if(same&&poll&&stamp(fresh)===version){
+    if(data.redirect?.ticket!==fresh.redirect?.ticket||data.redirect?.status!==fresh.redirect?.status){
+      data.redirect=fresh.redirect;
+      renderRedirect();
+    }
+    return;
+  }
+  if(!same){
+    document.body.classList.toggle("demo",!!fresh.demo);
+    $("demoName").hidden=!fresh.demo;
+    $("stepQuery").value="";
+    $("instruction").value=drafts.get(id)||"";
+    resizeDraft();
+    $("error").textContent="";
+    for(const card of $("agents").querySelectorAll("button"))card.setAttribute("aria-pressed",String(card.dataset.id===id));
+    say();
+    if(fresh.demo)say("Checkout totals are wrong. Select Find the step to trace the change.");
+    $("test").value=fresh.test||""}
+  const previous=data?.steps[at];
+  const follow=same&&at===data.steps.length-1&&!$("stepQuery").value.trim();
+  data=fresh;
+  if(!same){
+    $("toggleTests").hidden=!inLive();
+    showTests(!inLive());
+  }
+  $("app").hidden=false;
+  version=stamp(fresh);
+  renderRedirect();
   $("totals").textContent=[plural(data.steps.filter(s=>s.kind==="tool").length,"step"),data.tokens==null?null:data.tokens.toLocaleString()+" tokens",
     data.cost==null?"cost unknown":"about "+money(data.cost)+" at API prices"].filter(Boolean).join(" · ");
   const top=Math.max(1,...data.steps.map(size));
@@ -132,23 +607,126 @@ async function load(id,seq){
     const b=el("div",known==null?"":known?"pass":"fail");b.style.height=(8+92*Math.sqrt(size(s)/top))+"%";b.title=label(s).slice(0,120);b.onclick=()=>go(i);return b}));
   $("list").replaceChildren(...data.steps.map((s,i)=>{
     const c=el("span","c"); if(s.files.length)c.append(el("span","add","+"+s.files.reduce((n,f)=>n+f.added,0))," ",el("span","del","−"+s.files.reduce((n,f)=>n+f.removed,0)));
-    const li=el("li",s.kind+(s.state==="failed"?" bad":""),el("span","n",s.state==="running"?"…":s.seq),el("span","t",label(s)),c);li.onclick=()=>go(i);return li}));
+    const li=el("li",s.kind+(s.state==="failed"?" bad":""),el("span","n",s.state==="running"?"…":s.seq),el("span","t",s.agent_id?el("span","agent",s.agent_id.slice(0,8)):null,label(s)),c);li.onclick=()=>go(i);return li}));
+  searchSteps();
+  failures=data.steps.flatMap((step,index)=>{
+    // Represent a failing snapshot once, including a broken starting state.
+    const failingStart=index===0&&data.start_passed===false;
+    const failingEdit=step.passed===false&&step.files.length>0;
+    return step.state==="failed"||failingStart||failingEdit?[index]:[];
+  });
+  $("jumps").hidden=!data.steps.length;
+  $("compareSteps").disabled=!data.steps.some(step=>step.state!=="running");
+  $("nextIssue").hidden=!failures.length;
+  $("nextIssue").textContent="Next failure ("+failures.length+")";
+  $("nextIssue").title="Jump to the next failed tool or failing test result";
   $("slide").max=Math.max(0,data.steps.length-1);
-  const want=seq!=null?data.steps.findIndex(s=>s.seq===seq):same&&!follow?at:data.steps.length-1;
+  const want=seq!=null?data.steps.findIndex(s=>s.seq===seq):same&&!follow?data.steps.findIndex(s=>s.id===previous?.id):data.steps.length-1;
   await go(Math.max(0,Math.min(want,data.steps.length-1)))}
-const stamp=d=>JSON.stringify([d.id,d.steps.map(s=>[s.seq,s.state])]);
+const stamp=d=>JSON.stringify([d.id,d.ended_at,d.tokens,d.steps.map(s=>[s.id,s.seq,s.state,s.kind==="prompt"?s.output:null])]);
+
+const queryField=$("stepQuery");
+const hits=new Map();
+
+function searchSteps(){
+  hits.clear();
+  const query=queryField.value.trim();
+  // Match against the original text because case conversion can change its length.
+  const literal=query.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+  const pattern=new RegExp(literal,"iu");
+  const byNumber=/^#[0-9]+$/.test(query);
+  data.steps.forEach((step,index)=>{
+    if(query){
+      const fields=byNumber?["#"+step.seq]:
+        [label(step),step.agent_id,...step.files.map(f=>f.path),step.input,step.output];
+      for(const field of fields){
+        if(!field||(byNumber&&field!==query))continue;
+        const match=pattern.exec(field);
+        if(!match)continue;
+        hits.set(index,{field,offset:match.index,length:match[0].length});
+        break;
+      }
+    }
+    $("list").children[index].classList.toggle("hit",hits.has(index));
+  });
+  $("prevHit").hidden=$("nextHit").hidden=!hits.size;
+  showMatch();
+}
+
+function showMatch(){
+  const hit=hits.get(at);
+  const position=hit?[...hits.keys()].indexOf(at)+1:0;
+  $("stepCount").textContent=!queryField.value.trim()?"":hit?position+"/"+hits.size:hits.size+" found";
+  $("excerpt")?.remove();
+  if(!hit||!$("top"))return;
+  const {field,offset,length}=hit;
+  const start=Math.max(0,offset-54), end=offset+length;
+  const excerpt=el("div","",start?"…":"",field.slice(start,offset),
+    el("mark","",field.slice(offset,end)),field.slice(end,end+70),end+70<field.length?"…":"");
+  excerpt.id="excerpt";
+  $("top").after(excerpt);
+}
+
+function jumpMatch(backwards){
+  if(!hits.size)return;
+  const indices=[...hits.keys()];
+  if(backwards)indices.reverse();
+  go(indices.find(i=>backwards?i<at:i>at)??indices[0]);
+}
+
+queryField.oninput=searchSteps;
+queryField.onkeydown=e=>{
+  if(e.isComposing)return;
+  if(e.key==="Enter")jumpMatch(e.shiftKey);
+  if(e.key==="Escape"){
+    queryField.value="";
+    searchSteps();
+    queryField.blur();
+  }
+};
+$("prevHit").onclick=()=>jumpMatch(true);
+$("nextHit").onclick=()=>jumpMatch(false);
 
 let look=0;
+let failures=[];
+$("nextIssue").onclick=()=>{
+  if(failures.length)go(failures.find(index=>index>at)??failures[0]);
+};
+$("latest").onclick=()=>go(data.steps.length-1);
+
 async function go(i){
+  $("latest").disabled=i===data.steps.length-1;
+  $("nextIssue").disabled=failures.length===1&&failures[0]===i;
   const s=data.steps[i]; at=i; $("slide").value=i;
   if(!s){$("detail").replaceChildren(el("p","meta","No steps yet."));return}
   $("slide").setAttribute("aria-valuetext",`Step ${s.seq}: ${label(s)}`);
   for(const box of ["bars","list"])[...$(box).children].forEach((e,n)=>e.classList.toggle("now",n===i));
-  $("list").children[i].scrollIntoView({block:"nearest"});
+  const list=$("list"), item=list.children[i];
+  const bounds=list.getBoundingClientRect(), row=item.getBoundingClientRect();
+  if(row.bottom>bounds.bottom)list.scrollTop+=row.bottom-bounds.bottom;
+  else if(row.top<bounds.top)list.scrollTop+=row.top-bounds.top;
   const took=s.ended_at&&s.kind==="tool"?(s.ended_at-s.started_at):null;
   const facts=[s.state==="running"?"Running":"Step "+s.seq,new Date(s.started_at*1000).toLocaleTimeString(),took!=null?(took<10?took.toFixed(1):Math.round(took))+" s":null,
-    s.state==="failed"?"failed":s.state==="stopped"?"refused or interrupted":null,s.agent_id?"by a subagent":null,money(s.cost)&&"about "+money(s.cost)].filter(Boolean).join(" · ");
+    s.state==="failed"?"failed":s.state==="stopped"?"refused or interrupted":null,s.agent_id?"subagent "+s.agent_id:null,money(s.cost)&&"about "+money(s.cost)].filter(Boolean).join(" · ");
   const top=el("div"); top.id="top"; top.append(el("div","",el("h2","",label(s)),el("p","meta",facts)));
+  if(i===0&&data.start_passed===false){
+    const status=s.passed===true?"Tests failed before this step and passed afterward.":"Tests failed before this step.";
+    top.firstChild.append(el("p","meta",status));
+  }
+  if(!data.ended_at){
+    const reference=el("button","","Reference step");
+    reference.onclick=()=>{
+      if($("redirect").hidden)return say("Cancel the pending redirect first.");
+      const field=$("instruction");
+      const context=(s.state==="running"?"Current tool":"Step "+s.seq)+" ("+label(s).slice(0,180)+"): ";
+      if(context.length+field.value.length>field.maxLength)return say("Shorten the draft to reference this step.");
+      field.value=context+field.value;
+      drafts.set(data.id,field.value);
+      field.focus();
+      field.setSelectionRange(field.value.length,field.value.length);
+    };
+    top.append(reference);
+  }
   const later=data.steps.slice(i).some(x=>x.files.length&&x.kind!=="outside");
   if(s.state!=="running"&&later){const b=el("button","main",s.kind==="rewind"?"Undo this rewind":"Rewind to before this");b.onclick=()=>preview({step:s.seq});top.append(b)}
   const diff=el("div"), parts=[top,diff];
@@ -156,6 +734,7 @@ async function go(i){
   let input=s.input; try{const j=JSON.parse(input);input=j.command||JSON.stringify(j,null,2)}catch{}
   text(s.kind==="prompt"?"Prompt":"What it was asked to do",input,!s.files.length); text("Result",s.output,!s.files.length);
   $("detail").replaceChildren(...parts); $("detail").scrollTop=0;
+  showMatch();
   if(!s.files.length)return;
   const mine=++look;
   try{const d=await api(`diff?id=${encodeURIComponent(data.id)}&step=${s.seq}`);if(mine===look&&at===i)drawDiff(diff,d)}catch(e){diff.append(el("p","meta",e.message))}}
@@ -168,19 +747,86 @@ function drawDiff(into,d){
     if(head){
       if(line.startsWith("+++ ")&&line!=="+++ /dev/null")body.name.textContent=line.slice(6).trimEnd();
       else if(line.startsWith("--- ")&&line!=="--- /dev/null")body.name.textContent=line.slice(6).trimEnd();
-      else if(line.startsWith("deleted file"))body.gone=true;
+      else if(/^(new file mode|deleted file mode|old mode|new mode) /.test(line)){
+        body.append(el("pre","h",line));
+      }
       else if(line.startsWith("Binary files"))body.append(el("pre","h","Binary file changed"));
-      if(!line.startsWith("@@"))continue; if(body.gone)body.name.append(" (deleted)"); head=false}
+      if(!line.startsWith("@@"))continue; head=false}
     body.append(el("pre",line[0]==="+"?"a":line[0]==="-"?"d":line[0]==="@"?"h":"",line||" "))}
   if(d.cut)into.append(el("p","meta","This change is very large, so only the first part is shown."))}
 
+const fromStep=$("fromStep"), toStep=$("toStep");
+let comparisonRequest=0;
+
+async function compare(path){
+  const request=++comparisonRequest;
+  const files=$("compareFiles"), diff=$("compareDiff"), status=$("compareStatus");
+  const query=new URLSearchParams({id:data.id,from:fromStep.value,to:toStep.value});
+  if(path!==undefined)query.set("path",path);
+  else files.replaceChildren();
+  diff.replaceChildren();
+  status.textContent="Comparing snapshots…";
+  try{
+    const result=await api("compare?"+query);
+    if(request!==comparisonRequest)return;
+    const entries=result.files;
+    if(!entries.length){
+      status.textContent="No file changes between these snapshots.";
+      return;
+    }
+    const sum=key=>entries.reduce((total,file)=>total+file[key],0);
+    status.replaceChildren(plural(entries.length,"changed file")+" · ",
+      el("span","add","+"+sum("added"))," ",el("span","del","−"+sum("removed")));
+    if(path===undefined){
+      files.replaceChildren(...entries.map(file=>{
+        const counts=el("small","",el("span","add","+"+file.added)," ",el("span","del","−"+file.removed),
+          file.outside?" · Edited outside Claude":"");
+        const button=el("button","",file.path,counts);
+        button.dataset.path=file.path;
+        button.onclick=()=>compare(file.path);
+        return button;
+      }));
+      files.scrollTop=0;
+    }
+    const selected=path??entries[0].path;
+    for(const button of files.children)button.setAttribute("aria-pressed",String(button.dataset.path===selected));
+    drawDiff(diff,result);
+    diff.scrollTop=0;
+  }catch(error){
+    if(request===comparisonRequest)status.textContent=error.message;
+  }
+}
+
+$("compareSteps").onclick=()=>{
+  const steps=data.steps.filter(step=>step.state!=="running");
+  for(const select of [fromStep,toStep]){
+    select.replaceChildren(new Option("Session start","0"),...steps.map(step=>
+      new Option("After #"+step.seq+" · "+label(step).slice(0,100),step.seq)));
+  }
+  const current=data.steps[at];
+  const latest=steps[steps.length-1];
+  fromStep.value=current.state==="running"||current===latest?"0":String(current.seq);
+  toStep.value=String(latest.seq);
+  $("compare").showModal();
+  compare();
+};
+fromStep.onchange=toStep.onchange=()=>compare();
+$("swap").onclick=()=>{
+  [fromStep.value,toStep.value]=[toStep.value,fromStep.value];
+  compare();
+};
+$("closeCompare").onclick=()=>$("compare").close();
+$("compare").onclose=()=>{comparisonRequest++};
+
 async function preview(what){
+  const id=data.id;
   const box=$("ask"), close=el("button","","Cancel"); close.onclick=()=>box.close();
   try{
-    const p=await api("rewind",{id:data.id,...what}), part=(t,x)=>x.length?[el("h3","",t),el("ul","",...x.map(f=>el("li","",f)))]:[];
+    const p=await api("rewind",{id,...what}), part=(t,x)=>x.length?[el("h3","",t),el("ul","",...x.map(f=>el("li","",f)))]:[];
+    if($("session").value!==id)return;
     const some=p.restore.length||p.remove.length, yes=el("button","main","Rewind");
-    yes.onclick=async()=>{yes.disabled=true;try{await api("rewind",{id:data.id,step:p.step,apply:true,head:p.head});box.close();
-      const u=el("button","","Undo");u.onclick=()=>preview({undo:true});say("Rewound. ",u);await load(data.id,data.steps.length?undefined:null);go(data.steps.length-1)}
+    yes.onclick=async()=>{yes.disabled=true;try{await api("rewind",{id,step:p.step,apply:true,head:p.head});box.close();
+      const u=el("button","","Undo");u.onclick=()=>preview({undo:true});say(data.demo?"Rewound. Select Find the step to check the tests again. ":"Rewound. ",u);await load(data.id,data.steps.length?undefined:null);go(data.steps.length-1)}
       catch(e){fail(e)}};
     box.replaceChildren(el("h2","",some?`Go back to just before step ${p.step}?`:"Nothing to change"),
       ...(some?[]:[el("p","meta",p.keep.length?"You have edited these files yourself, so they stay as they are.":"These files already match that moment.")]),
@@ -191,29 +837,115 @@ async function preview(what){
   function fail(e){close.textContent="Close";box.replaceChildren(el("h2","","Could not rewind"),el("p","",e.message),el("p","",close))}
   if(!box.open)box.showModal()}
 
+function resizeDraft(){
+  const field=$("instruction");
+  field.rows=Math.min(5,field.value.split("\n").length);
+}
+
+function reviewRepair(id,prompt){
+  if(data?.id!==id||$("session").value!==id)return;
+  const box=$("repair"), text=$("repairText"), status=$("repairStatus");
+  const field=$("instruction"), add=$("useRepair");
+  $("repairTarget").textContent=data.project+" · "+sessionLabel(id);
+  text.value=prompt;
+  const combined=()=>[field.value,text.value.trim()].filter(Boolean).join("\n\n");
+  function update(){
+    add.hidden=!!data.ended_at||$("redirect").hidden;
+    const remaining=field.maxLength-combined().length;
+    add.disabled=sending||remaining<0||!text.value.trim();
+    $("copyRepair").disabled=!text.value.trim();
+    status.classList.toggle("bad",remaining<0&&!add.hidden);
+    status.textContent=add.hidden?"":remaining<0?"Shorten by "+(-remaining)+" characters":remaining+" characters left in draft";
+  }
+  text.oninput=update;
+  update();
+  $("closeRepair").onclick=()=>box.close();
+  $("copyRepair").onclick=async()=>{
+    try{
+      await navigator.clipboard.writeText(text.value);
+      status.textContent="Copied";
+    }catch{
+      text.select();
+      status.textContent="Press Ctrl+C or ⌘C to copy";
+    }
+  };
+  add.onclick=()=>{
+    if(data?.id!==id||$("session").value!==id)return box.close();
+    update();
+    if(add.hidden||add.disabled)return;
+    field.value=combined();
+    drafts.set(id,field.value);
+    resizeDraft();
+    box.close();
+    field.focus();
+    field.setSelectionRange(field.value.length,field.value.length);
+  };
+  box.showModal();
+}
+
 async function find(all){
   const test=$("test").value, id=data.id, lock=v=>{$("find").disabled=$("every").disabled=v};
   lock(true);
   try{
-    await api("blame",{id,test,all}); let s;
-    do{await new Promise(r=>setTimeout(r,300));s=await api("blame");if(data.id===id)say(`Running your tests on past versions… ${Object.keys(s.results).length} done`)}while(s.running);
-    if(data.id!==id)return;
+    const search=await api("blame",{id,test,all}); let s;
+    do{
+      await new Promise(r=>setTimeout(r,300));
+      s=await api("blame");
+      if(data?.id!==id||$("session").value!==id)return;
+      if(s.job!==search.job)return say("Another search replaced this result. Run the test again.");
+      say(`Running your tests on past versions… ${Object.keys(s.results).length} done`);
+    }while(s.running);
     if(s.error)return say(s.error);
     await load(id,s.kind==="broke"?s.step:undefined);
+    if(data?.id!==id||$("session").value!==id)return;
     const guilty=data.steps.find(x=>x.seq===s.step);
-    if(s.kind==="broke")say(el("b","",`Step ${s.step} broke your tests.`)," ",label(guilty).slice(0,160));
+    if(s.kind==="broke"){
+      const repair=el("button","","Draft a fix");
+      repair.onclick=()=>reviewRepair(id,s.prompt);
+      say(el("b","",`Step ${s.step} broke your tests.`)," ",label(guilty).slice(0,160),repair);
+    }
+    else if(data.demo&&test==="python3 -m unittest -q"&&s.kind==="passing")say(el("strong","passText","All checkout tests pass."));
     else say({passing:"The tests pass on the latest version, so there is nothing to blame.",always_failing:"The tests never passed in this session, so no single step broke them.",
       flaky:`Step ${s.step} looked guilty, but running the tests again gave a different result. They may be flaky.`}[s.kind]);
     if(s.output&&s.kind!=="passing"){const d=el("details","box",el("summary","","Test output"),el("pre","",s.output));$("detail").append(d)}
-  }catch(e){say(e.message)}finally{lock(false)}}
+  }catch(e){if(data?.id===id)say(e.message)}finally{lock(false)}}
 
 $("finder").onsubmit=e=>{e.preventDefault();find(false)}; $("every").onclick=()=>find(true);
-$("session").onchange=e=>load(e.target.value).catch(x=>say(x.message)); $("slide").oninput=e=>go(+e.target.value);
-addEventListener("keydown",e=>{if(/INPUT|SELECT|BUTTON|SUMMARY/.test(e.target.tagName)||$("ask").open||!data)return;
+$("stopTurn").onclick=()=>sendRedirect({action:"stop"});
+$("instruction").oninput=e=>{drafts.set(data.id,e.target.value);resizeDraft()};
+$("instruction").onkeydown=e=>{
+  if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){
+    e.preventDefault();
+    $("redirect").requestSubmit();
+  }
+};
+$("redirect").onsubmit=e=>{
+  e.preventDefault();
+  const message=$("instruction").value.trim();
+  if(message)sendRedirect({message});
+};
+$("session").onchange=e=>selectSession(e.target.value); $("slide").oninput=e=>go(+e.target.value);
+addEventListener("keydown",e=>{if(/INPUT|TEXTAREA|SELECT|BUTTON|SUMMARY/.test(e.target.tagName)||document.querySelector("dialog[open]")||!data)return;
+  if(e.key==="/"&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
+    e.preventDefault();
+    queryField.focus();
+    queryField.select();
+    return;
+  }
   const d={ArrowDown:1,ArrowRight:1,ArrowUp:-1,ArrowLeft:-1}[e.key];if(d&&data.steps[at+d]){e.preventDefault();go(at+d)}});
-setInterval(async()=>{if(!data||data.ended_at||document.hidden||$("ask").open||$("find").disabled)return;
-  try{const d=await api("session?id="+encodeURIComponent(data.id));if(d.id===data.id&&stamp(d)!==version)await load(data.id)}catch{}},3000);
-start().catch(e=>{$("empty").hidden=false;$("empty").append(el("h2","","Could not open the timeline"),el("p","",e.message))});
+async function start(){
+  try{
+    live=await api("live");
+    updateAttention();
+    await refresh();
+    setInterval(refresh,3000);
+    if(live.id)setInterval(pollLive,600);
+  }catch(e){
+    $("connection").textContent=e.message;
+    setTimeout(start,3000);
+  }
+}
+start();
 </script>
 </body>
 </html>

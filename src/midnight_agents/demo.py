@@ -2,10 +2,14 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
+
+from .snapshots import find_root
 
 CART = '''"""Prices for the corner shop. All amounts are in cents."""
 
@@ -83,6 +87,10 @@ class ScriptedAgent:
 
 def build(root: Path) -> str:
     root.mkdir(parents=True)
+    # Keep the scripted session and regression tests inside the new shop even
+    # when the user creates it under an existing Git checkout.
+    if find_root(root) != root.resolve():
+        (root / ".midnight-demo").touch()
     (root / "scripts").mkdir()
     for name, text in {"cart.py": CART, "test_cart.py": TESTS, "scripts/tidy.sh": TIDY}.items():
         (root / name).write_text(text)
@@ -101,3 +109,21 @@ def build(root: Path) -> str:
     agent.fire("Stop")
     agent.fire("SessionEnd", reason="other")
     return agent.session
+
+
+def preview() -> int:
+    """A disposable session with no personal projects in the dashboard."""
+    from .server import serve
+
+    with tempfile.TemporaryDirectory(prefix="midnight-demo-") as folder:
+        previous = os.environ.get("MIDNIGHT_HOME")
+        try:
+            os.environ["MIDNIGHT_HOME"] = str(Path(folder) / "data")
+            print("Recording a scripted checkout regression in a temporary shop…", flush=True)
+            session = build(Path(folder) / "corner-shop")
+            return serve(0, True, demo_id=session)
+        finally:
+            if previous is None:
+                os.environ.pop("MIDNIGHT_HOME", None)
+            else:
+                os.environ["MIDNIGHT_HOME"] = previous

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import json
 import re
 import sqlite3
@@ -19,6 +20,13 @@ CREATE TABLE IF NOT EXISTS sessions (
   ended_at REAL,
   start_tree TEXT NOT NULL,
   head_tree TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS redirects (
+  session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+  ticket TEXT NOT NULL,
+  message TEXT NOT NULL,
+  status TEXT NOT NULL,
+  updated_at REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS steps (
   id INTEGER PRIMARY KEY,
@@ -61,6 +69,9 @@ CREATE TABLE IF NOT EXISTS test_runs (
 );
 """
 
+# Raise this when blame starts running tests differently, so old results are not reused.
+TEST_RUNNER = 1
+
 # Steps are numbered when they finish. Until then they sort last, under a placeholder number.
 UNFINISHED = 1_000_000_000
 NEXT = f"(SELECT COALESCE(MAX(seq), 0) + 1 FROM steps WHERE session_id = ? AND seq < {UNFINISHED})"
@@ -74,29 +85,45 @@ NAMED_SECRET = re.compile(
     r"(?i)((?:api[_-]?key|secret|token|password|passwd)[\"']?\s*[=:]\s*[\"']?)([^\s\"',;]{8,})")
 
 
+def redact(text: str) -> str:
+    return NAMED_SECRET.sub(r"\1[hidden]", SECRETS.sub("[hidden]", text))
+
+
 def clean(value) -> str:
     """Text for the database: likely secrets hidden, long output cut."""
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
-    text = NAMED_SECRET.sub(r"\1[hidden]", SECRETS.sub("[hidden]", text))
+    text = redact(text)
     if len(text) > MAX_TEXT:
         text = text[:MAX_TEXT] + f"\n… {len(text) - MAX_TEXT:,} more characters not kept"
     return text
 
 
 @contextlib.contextmanager
-def connect():
+def storage_lock(exclusive=False):
     folder = data_dir()
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-    db = sqlite3.connect(folder / "midnight.db", timeout=20)
-    db.row_factory = sqlite3.Row
-    try:
+    with (folder / "storage.lock").open("a") as lock:
+        mode = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
+        try:
+            fcntl.flock(lock, mode | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError("Midnight storage is busy. Stop recording and try again.") from None
+        yield folder
+
+
+@contextlib.contextmanager
+def connect(timeout=20):
+    with storage_lock() as folder, contextlib.closing(sqlite3.connect(folder / "midnight.db", timeout=timeout)) as db:
+        db.row_factory = sqlite3.Row
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("PRAGMA foreign_keys=ON")
         db.executescript(SCHEMA)
+        if db.execute("PRAGMA user_version").fetchone()[0] < TEST_RUNNER:
+            with db:
+                db.execute("DELETE FROM test_runs")
+                db.execute(f"PRAGMA user_version = {TEST_RUNNER}")
         with db:
             yield db
-    finally:
-        db.close()
 
 
 def add_step(db, session_id: str, kind: str, before: str, after: str, *, tool=None, tool_use_id=None,
@@ -114,6 +141,13 @@ def add_step(db, session_id: str, kind: str, before: str, after: str, *, tool=No
     ).lastrowid
 
 
+def deny_tool(db, session_id: str, tool_id: str, message: str) -> None:
+    # A denied tool may never produce a PostToolUse event.
+    db.execute(f"""UPDATE steps SET state = 'stopped', ended_at = ?, output = ?, seq = {NEXT}
+                   WHERE session_id = ? AND tool_use_id = ? AND state = 'running'""",
+               (time.time(), clean(message), session_id, session_id, tool_id))
+
+
 def add_files(db, step_id: int, changes, counts) -> None:
     db.executemany(
         "INSERT OR REPLACE INTO files VALUES (?, ?, ?, ?, ?)",
@@ -123,6 +157,9 @@ def add_files(db, step_id: int, changes, counts) -> None:
 def session(db, prefix: str | None = None, root: str | None = None):
     """A session by id prefix, or the latest one."""
     if prefix:
+        exact = db.execute("SELECT * FROM sessions WHERE id = ?", (prefix,)).fetchone()
+        if exact:
+            return exact
         rows = db.execute("SELECT * FROM sessions WHERE substr(id, 1, ?) = ?", (len(prefix), prefix)).fetchall()
         if len(rows) > 1:
             raise LookupError(f"More than one session starts with {prefix}.")

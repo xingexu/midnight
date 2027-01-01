@@ -32,7 +32,8 @@ def relative(path: str, root: Path) -> str | None:
     """Path inside the project, with symlinked parents resolved."""
     full = Path(path) if os.path.isabs(path) else root / path
     try:
-        return str((full.parent.resolve() / full.name).relative_to(root))
+        place = full.resolve() if full.name == ".." else full.parent.resolve() / full.name
+        return str(place.relative_to(root))
     except (ValueError, OSError):
         return None
 
@@ -120,8 +121,13 @@ class Recorder:
     def pre_tool_use(self) -> None:
         tool, data = self.event["tool_name"], self.event.get("tool_input") or {}
         head = self.head if tool in READ_ONLY else self.catch_up()
+        summary = summarize(tool, data, self.root)
+        if data.get("file_path") or data.get("notebook_path") or data.get("path"):
+            path = relative(summary, self.root)
+            if path is None or self.snaps.ignored(path):
+                summary, data = "[excluded file]", {}
         store.add_step(self.db, self.id, "tool", head, head, tool=tool, tool_use_id=self.event.get("tool_use_id"),
-                       agent_id=self.event.get("agent_id"), summary=summarize(tool, data, self.root), input=data,
+                       agent_id=self.event.get("agent_id"), summary=summary, input=data,
                        state="running")
 
     def post_tool_use(self, state: str = "ok") -> None:
@@ -141,6 +147,8 @@ class Recorder:
             store.add_files(self.db, step["id"], mine, self.snaps.line_counts(before, after))
             self.set_head(after)
         output = self.event.get("tool_response") if state == "ok" else self.event.get("error")
+        if step["summary"] == "[excluded file]":
+            output = "[excluded file]"
         # Steps are ordered by when they finished, because that is when their changes landed.
         self.db.execute(
             f"""UPDATE steps SET state = ?, output = ?, ended_at = ?, tree_before = ?, tree_after = ?,
@@ -184,12 +192,39 @@ EVENTS = {
 }
 
 
-def record(event: dict) -> None:
+def redirect(recorder: Recorder) -> dict | None:
+    event = recorder.event
+    name = event["hook_event_name"]
+    if event.get("agent_id") or name == "SessionStart":
+        return None
+    db = recorder.db
+    row = db.execute("SELECT message FROM redirects WHERE session_id = ? AND status = 'queued'",
+                     (recorder.id,)).fetchone()
+    if not row:
+        return None
+
+    # Consume once under the same transaction as the hook, including parallel tool calls.
+    status = "expired" if name == "SessionEnd" else "sent"
+    db.execute("UPDATE redirects SET status = ?, updated_at = ? WHERE session_id = ?",
+               (status, time.time(), recorder.id))
+    message = "New direction from the user via Midnight: " + row["message"]
+    if name == "SessionEnd":
+        return None
+    if name == "Stop":
+        return {"decision": "block", "reason": message}
+    if name == "PreToolUse":
+        store.deny_tool(db, recorder.id, event.get("tool_use_id"), message)
+        return {"hookSpecificOutput": {"hookEventName": name, "permissionDecision": "deny",
+                                       "permissionDecisionReason": message}}
+    return {"hookSpecificOutput": {"hookEventName": name, "additionalContext": message}}
+
+
+def record(event: dict) -> dict | None:
     handler = EVENTS.get(event.get("hook_event_name", ""))
     if handler is None or not event.get("session_id"):
         return
     root = find_root(event.get("cwd") or os.getcwd())
-    with store.connect() as db:
+    with store.connect(timeout=.5) as db:
         known = db.execute("SELECT root FROM sessions WHERE id = ?", (event["session_id"],)).fetchone()
         root = Path(known["root"]) if known else root
         if is_too_broad(root):
@@ -198,4 +233,6 @@ def record(event: dict) -> None:
             recorder = Recorder(db, event)
             recorder.open_session()
             handler(recorder)
+            response = redirect(recorder)
             db.commit()  # Before the lock goes, or the next hook sees an old head.
+            return response

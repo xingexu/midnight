@@ -5,6 +5,7 @@ snapshot and command, so asking again is instant.
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import signal
 import subprocess
@@ -49,6 +50,13 @@ def run_tests(snaps: Snapshots, tree: str, command: str, timeout: float) -> tupl
             folders[:] = [n for n in folders if n not in BORROWED and not n.startswith(".")]
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         env.update(PYTHONDONTWRITEBYTECODE="1", CI="1")
+        # Editable installs in the borrowed venv point back at today's checkout.
+        # Put historical src-layout imports ahead of that checkout.
+        if (folder / "pyproject.toml").is_file() and (folder / "src").is_dir():
+            paths = [str(folder / "src")]
+            if env.get("PYTHONPATH"):
+                paths.append(env["PYTHONPATH"])
+            env["PYTHONPATH"] = os.pathsep.join(paths)
         began = time.monotonic()
         process = subprocess.Popen(command, shell=True, cwd=folder, env=env, stdin=subprocess.DEVNULL,
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
@@ -110,7 +118,19 @@ def blame(session_id: str, command: str, every: bool = False, timeout: float = 3
             return verdict
         bad = good + 1
     else:
-        good, bad = 0, last
+        # A multi-file rename may briefly fail and then recover. Probe the last
+        # successful run of this exact command before assuming one transition.
+        good = 0
+        checkpoint = next((row["tree_after"] for row in reversed(rows)
+                           if row["tool"] == "Bash" and row["state"] == "ok"
+                           and row["summary"] == command and row["tree_after"] != points[last][1]), None)
+        if checkpoint:
+            probe = max((i for i, (_, tree) in enumerate(points) if tree == checkpoint), default=0)
+            # An unavailable optional checkpoint must not block the normal search.
+            with contextlib.suppress(CannotRun):
+                if passes(probe):
+                    good = probe
+        bad = last
         while bad - good > 1:
             middle = (good + bad) // 2
             good, bad = (middle, bad) if passes(middle) else (good, middle)

@@ -5,6 +5,7 @@ import json
 import os
 import shlex
 import sys
+import tempfile
 from pathlib import Path
 
 from .recorder import EVENTS
@@ -27,17 +28,45 @@ def load(path: Path) -> dict:
         raise RuntimeError(f"{path} is not valid JSON, so it was left alone: {error}") from None
     if not isinstance(settings, dict) or not isinstance(settings.get("hooks", {}), dict):
         raise RuntimeError(f"{path} has an unexpected shape, so it was left alone.")
+    for groups in settings.get("hooks", {}).values():
+        if not isinstance(groups, list):
+            raise RuntimeError(f"Invalid hooks in {path}. Expected a list of groups.")
+        for group in groups:
+            if (not isinstance(group, dict) or not isinstance(group.get("hooks"), list)
+                    or not all(isinstance(hook, dict) for hook in group["hooks"])):
+                raise RuntimeError(f"Invalid hook group in {path}. Check its hooks list.")
     return settings
 
 
 def save(path: Path, settings: dict) -> None:
-    path = path.resolve()
+    if path.is_symlink() or path.parent.is_symlink():
+        raise RuntimeError(f"Refusing to overwrite linked settings at {path}.")
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        path.with_name(path.name + ".before-midnight").write_bytes(path.read_bytes())
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
-    tmp.replace(path)
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=path.name + ".", delete=False, mode="w", encoding="utf-8") as out:
+        tmp = Path(out.name)
+        try:
+            json.dump(settings, out, indent=2, ensure_ascii=False)
+            out.write("\n")
+            out.flush()
+            tmp.replace(path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+def hook_command() -> str:
+    # A removed virtual environment must not make Claude Code fail.
+    return f"{shlex.quote(sys.executable)} {MARK} 2>/dev/null || true"
+
+
+def is_ours(hook: dict) -> bool:
+    command = hook.get("command")
+    if not isinstance(command, str) or hook.get("type") != "command":
+        return False
+    try:
+        parts = shlex.split(command)
+    except ValueError:
+        return False
+    return parts[1:] in (MARK.split(), shlex.split(MARK + " 2>/dev/null || true"))
 
 
 def without_ours(settings: dict) -> dict:
@@ -45,7 +74,7 @@ def without_ours(settings: dict) -> dict:
     for event, groups in settings.get("hooks", {}).items():
         kept = []
         for group in groups:
-            rest = [h for h in group.get("hooks", []) if MARK not in str(h.get("command", ""))]
+            rest = [h for h in group.get("hooks", []) if not is_ours(h)]
             if rest or not group.get("hooks"):
                 kept.append({**group, "hooks": rest})
         if kept:
@@ -55,12 +84,14 @@ def without_ours(settings: dict) -> dict:
 
 
 def install(path: Path) -> None:
-    settings = without_ours(load(path))
+    original = load(path)
+    settings = without_ours(original)
     hooks = settings.setdefault("hooks", {})
-    command = f"{shlex.quote(sys.executable)} {MARK}"
+    command = hook_command()
     for event in EVENTS:
-        hooks.setdefault(event, []).append({"hooks": [{"type": "command", "command": command, "timeout": 30}]})
-    save(path, settings)
+        hooks.setdefault(event, []).append({"hooks": [{"type": "command", "command": command, "timeout": 4}]})
+    if settings != original:
+        save(path, settings)
 
 
 def uninstall(path: Path) -> bool:
