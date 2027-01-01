@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import json
 import re
 import sqlite3
@@ -95,19 +96,27 @@ def clean(value) -> str:
 
 
 @contextlib.contextmanager
-def connect():
+def storage_lock(exclusive=False):
     folder = data_dir()
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-    db = sqlite3.connect(folder / "midnight.db", timeout=20)
-    db.row_factory = sqlite3.Row
-    try:
+    with (folder / "storage.lock").open("a") as lock:
+        mode = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
+        try:
+            fcntl.flock(lock, mode | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError("Midnight storage is busy. Stop recording and try again.") from None
+        yield folder
+
+
+@contextlib.contextmanager
+def connect(timeout=20):
+    with storage_lock() as folder, contextlib.closing(sqlite3.connect(folder / "midnight.db", timeout=timeout)) as db:
+        db.row_factory = sqlite3.Row
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("PRAGMA foreign_keys=ON")
         db.executescript(SCHEMA)
         with db:
             yield db
-    finally:
-        db.close()
 
 
 def add_step(db, session_id: str, kind: str, before: str, after: str, *, tool=None, tool_use_id=None,

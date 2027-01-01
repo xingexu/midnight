@@ -79,3 +79,13 @@ def test_installed_packages_are_available(agent):
     agent.save("node_modules/thing/index.js", "x\n")
     agent.write("app.py", "good\n")
     assert blame(agent.session, "test -f node_modules/thing/index.js").kind == "passing"
+
+
+def test_src_layout_uses_snapshot_before_current_imports(agent, monkeypatch):
+    agent.save("pyproject.toml", "[project]\n")
+    agent.save("src/shop.py", "total = 1\n")
+    monkeypatch.setenv("PYTHONPATH", str(agent.root / "src"))
+    agent.write("src/shop.py", "total = 2\n")
+    step = agent.steps()[-1]["seq"]
+    result = blame(agent.session, """python3 -c 'import shop; assert shop.total == 1'""")
+    assert (result.kind, result.step) == ("broke", step)

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import subprocess
+import sys
 import threading
 import uuid
 import webbrowser
@@ -109,7 +111,15 @@ class Live:
         event = {**event, "session_id": self.id}
         if tool_id:
             event["tool_use_id"] = tool_id
-        return await asyncio.to_thread(record, event) or {}
+        # Run in the same bounded process as installed hooks. A stalled Git
+        # subprocess must not leave a recording thread holding the project lock.
+        try:
+            done = await asyncio.to_thread(
+                subprocess.run, [sys.executable, "-m", "midnight_agents", "hook"],
+                input=json.dumps(event), text=True, capture_output=True, timeout=4, check=True)
+            return json.loads(done.stdout) if done.stdout else {}
+        except (OSError, subprocess.SubprocessError, ValueError, TypeError):
+            return {}
 
     async def permission(self, tool, inputs, context):
         from claude_agent_sdk import PermissionResultAllow, PermissionResultDeny

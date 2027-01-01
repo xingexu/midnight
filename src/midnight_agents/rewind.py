@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import tempfile
 from dataclasses import dataclass, field
@@ -45,7 +46,11 @@ def plan(db, session, seq: int) -> Plan:
     for path in sorted(touched["ours"]):
         if then.get(path) == now.get(path):
             continue
-        if path in touched["outside"] or "160000" in {e.mode for e in (then.get(path), now.get(path)) if e}:
+        replacing_parent = any(str(parent) in result.remove for parent in Path(path).parents)
+        if (path not in now and not replacing_parent
+                and (os.path.lexists(snaps.root / path) or snaps.ignored(path))):
+            result.keep.append(path)
+        elif path in touched["outside"] or "160000" in {e.mode for e in (then.get(path), now.get(path)) if e}:
             result.keep.append(path)
         elif path in then:
             result.restore.append(path)
@@ -145,3 +150,17 @@ def forget(session_id: str) -> None:
         left = db.execute("SELECT 1 FROM sessions WHERE root = ? LIMIT 1", (session["root"],)).fetchone()
     if not left:
         shutil.rmtree(Snapshots(Path(session["root"])).dir, ignore_errors=True)
+
+
+def forget_all() -> None:
+    """Remove only Midnight data, even when MIDNIGHT_HOME is a shared folder."""
+    with store.storage_lock(exclusive=True) as folder:
+        snapshots = folder / "snapshots"
+        if snapshots.is_symlink():
+            raise RuntimeError("Refusing to delete through a linked snapshots directory.")
+        if snapshots.is_dir():
+            for project in snapshots.iterdir():
+                if re.fullmatch("[0-9a-f]{16}", project.name) and (project / "git").is_dir():
+                    shutil.rmtree(project)
+        for name in ("midnight.db-wal", "midnight.db-shm", "midnight.db-journal", "midnight.db", "errors.log"):
+            (folder / name).unlink(missing_ok=True)

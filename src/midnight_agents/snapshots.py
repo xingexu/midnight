@@ -9,6 +9,8 @@ import contextlib
 import fcntl
 import hashlib
 import os
+import shutil
+import stat
 import subprocess
 import tempfile
 from dataclasses import dataclass
@@ -20,8 +22,8 @@ MAX_FILE_BYTES = 20 * 1024 * 1024
 EXCLUDES = [
     ".git", "node_modules/", ".venv/", "venv/", "__pycache__/", ".pytest_cache/",
     ".mypy_cache/", ".ruff_cache/", ".next/", ".turbo/", "target/", ".DS_Store",
-    ".env", ".env.*", "!.env.example", "*.pem", "*.key", "*.p12", "id_rsa*",
-    "id_ed25519*", "credentials.json", ".claude/settings.local.json",
+    ".env", ".env.*", "*.pem", "*.key", "*.p12", "id_rsa*",
+    "id_ed25519*", "credentials.json", ".claude/settings.local.json*",
 ]
 
 
@@ -115,33 +117,88 @@ class Snapshots:
             self.git("config", key, value)
         info = self.git_dir / "info"
         info.mkdir(exist_ok=True)
-        (info / "exclude").write_text("\n".join(EXCLUDES) + "\n")
         # Store exact bytes: no line-ending changes and no project-defined filters.
         (info / "attributes").write_text("* -text -filter -ident -working-tree-encoding\n")
-        self._exclude_large_files()
         (self.git_dir / "ready").write_text("1\n")
 
-    def _exclude_large_files(self) -> None:
-        listed = self.git("ls-files", "-z", "--others", "--exclude-standard")
-        large = []
-        for raw in listed.split(b"\0"):
-            if not raw:
-                continue
-            path = os.fsdecode(raw)
-            with contextlib.suppress(OSError):
-                if (self.root / path).lstat().st_size > MAX_FILE_BYTES:
-                    large.append("/" + "".join("\\" + c if c in "*?[]\\! #" else c for c in path))
-        if large:
-            with open(self.git_dir / "info" / "exclude", "a") as handle:
-                handle.write("\n".join(large) + "\n")
+    def exclusions(self) -> Path:
+        """Refresh rules for existing projects as well as new installs."""
+        ignore = self.root / ".midnightignore"
+        if ignore.is_symlink() or (ignore.exists() and not ignore.is_file()):
+            raise SnapshotError(".midnightignore must be a regular file")
+        lines = ignore.read_text().splitlines() if ignore.exists() else []
+        # Project rules may add exclusions, never opt private files back in.
+        rules = [line for line in lines if not line.startswith("!")]
+        home = data_dir().resolve()
+        if home == self.root:
+            raise SnapshotError("Keep Midnight data separate from the project root")
+        if self.root in home.parents:
+            rules.append("/" + home.relative_to(self.root).as_posix() + "/")
+        exclude = self.git_dir / "info" / "exclude"
+        content = "\n".join(EXCLUDES + rules) + "\n"
+        if not exclude.exists() or exclude.read_text() != content:
+            exclude.write_text(content)
+        return exclude
 
-    # -- snapshots --------------------------------------------------------
+    def ignored(self, path: str) -> bool:
+        self.exclusions()
+        args = ("check-ignore", "--no-index", "-z", "--stdin")
+        name = os.fsencode(path) + b"\0"
+        if self.git(*args, data=name, ok=(0, 1)):
+            return True
+        # A repository's !pattern can override info/exclude. Check Midnight's
+        # own rules independently, including for writes to a yet-absent file.
+        with tempfile.TemporaryDirectory(dir=self.dir) as empty:
+            return bool(self.git(*args, data=name, work_tree=Path(empty), ok=(0, 1)))
+
     def take(self) -> str:
-        """Record every file as it is right now. Call while holding the lock."""
+        """Refresh changed paths and evict files that are newly excluded."""
         self.ensure()
-        # Exit code 1 means some files could not be read; keep the rest.
-        self.git("add", "-A", "--ignore-errors", ".", ok=(0, 1))
-        return self.git("write-tree").decode().strip()
+        exclude = self.exclusions()
+        with tempfile.TemporaryDirectory(dir=self.dir) as tmp:
+            index = os.path.join(tmp, "index")
+            # Interrupted Git writes leave only a disposable index.
+            cached = self.git_dir / "index"
+            if cached.exists():
+                shutil.copyfile(cached, index)
+            options = ["-z", "--exclude-standard"]
+            options.extend("--exclude=" + rule for rule in exclude.read_text().splitlines()
+                           if rule and not rule.startswith("#"))
+            ignored = self.git("ls-files", "--cached", "--ignored", *options, index=index)
+            changed = self.git("ls-files", "--modified", "--others", *options, index=index)
+            removed = set(ignored.split(b"\0")) - {b""}
+            eligible = set()
+            root = os.fsencode(self.root)
+            linked_parents = {}
+            for raw in set(changed.split(b"\0")) - removed:
+                if not raw or raw.endswith(b"/"):
+                    continue
+                parent = os.path.dirname(raw)
+                if parent and parent not in linked_parents:
+                    folder = os.path.join(root, parent)
+                    linked_parents[parent] = os.path.realpath(folder) != folder
+                if linked_parents.get(parent):
+                    removed.add(raw)
+                    continue
+                try:
+                    info = os.lstat(os.path.join(root, raw))
+                except (FileNotFoundError, NotADirectoryError):
+                    removed.add(raw)
+                    continue
+                if (stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode)) and info.st_size <= MAX_FILE_BYTES:
+                    eligible.add(raw)
+                else:
+                    removed.add(raw)
+            if removed:
+                self.git("update-index", "--force-remove", "-z", "--stdin", index=index,
+                         data=b"\0".join(removed) + b"\0")
+            if eligible:
+                self.git("update-index", "--add", "-z", "--stdin", index=index,
+                         data=b"\0".join(sorted(eligible)) + b"\0")
+            tree = self.git("write-tree", index=index).decode().strip()
+            if os.path.exists(index):
+                os.replace(index, cached)
+            return tree
 
     def changes(self, before: str, after: str) -> list[Change]:
         if before == after:

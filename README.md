@@ -8,9 +8,11 @@ midnight records the whole session. it finds the exact step that broke your test
 
 midnight is free. your timeline stays on your computer. claude sends prompts and context to your model provider.
 
+**before recording** · Midnight saves file contents, tool inputs, prompts and results in `~/.midnight`. Snapshots skip project gitignored files, files over 20 MiB and patterns in `.midnightignore`. Text masking is best effort. Snapshots contain raw bytes. No telemetry. [What gets recorded and how to delete it](https://github.com/xingexu/midnight/blob/main/docs/privacy.md)
+
 ## try it
 
-you need python 3.10 or newer, git, and a mac or linux machine. install it with [pipx](https://pipx.pypa.io):
+Midnight supports macOS and Linux with Python 3.10+ and Git. Native Windows is unsupported. WSL users can try the Linux instructions inside one distribution, including Claude Code and the project. WSL is untested. install it with [pipx](https://pipx.pypa.io):
 
 ```bash
 pipx install git+https://github.com/xingexu/midnight
@@ -30,6 +32,8 @@ and it tells you who did it:
 step 5 broke the tests: bash ./scripts/tidy.sh
 ```
 
+![Midnight demo and blame](docs/demo.gif)
+
 want to see it as a timeline? run `midnight open`.
 
 ## use it on your own stuff
@@ -37,7 +41,10 @@ want to see it as a timeline? run `midnight open`.
 ```bash
 cd your-project
 midnight install
+midnight doctor
 ```
+
+Installation updates only `.claude/settings.local.json` by default. Keep this file out of commits. Repeat the command after moving your Python environment.
 
 start a new claude code session and work like you normally do. when something breaks:
 
@@ -50,6 +57,9 @@ start a new claude code session and work like you normally do. when something br
 | `midnight undo` | take back the last rewind |
 | `midnight log` | list every step |
 | `midnight sessions` | list your sessions |
+| `midnight doctor` | check prerequisites and hook wiring |
+| `midnight report-bug` | print diagnostics to review before sharing |
+| `midnight forget --all` | delete recorded data for all projects after confirmation |
 | `midnight forget <session>` | delete a session |
 | `midnight uninstall` | stop recording |
 
@@ -104,16 +114,21 @@ there are other tools that record sessions, like [rewindx](https://pypi.org/proj
 - **flaky tests:** it double checks before blaming anything. if the answer changes, it tells you the tests might be flaky.
 - **going back:** it only puts back files the agent changed. if you edited one of them too, it keeps yours and tells you.
 
-## stuff to know
+## FAQ
 
-- it only works with claude code for now. no windows yet.
-- rewinding undoes everything the agent did from that step on, not just that one step.
-- it can't undo things outside your project, like a database change or an email that got sent.
-- if you save a file while the agent is running a shell command, midnight thinks the agent did it. rewinding could undo that edit.
-- it skips files git ignores, `.env` files, common key files, and anything over 20 mb when recording first starts.
-- it tries to hide passwords and keys, but it can miss some. keep `~/.midnight` private.
-- tests that need a database will use whatever database your command points to, so be careful with that.
-- costs are estimates, and they don't count subagents.
+**Why is my timeline empty?** Run `midnight doctor` from the project, fix any missing prerequisites, and start a fresh Claude Code session. If you installed in a virtual environment, activate it first. Only Claude Code is supported. Check that your organization allows hooks.
+
+**What if a recorder stalls?** Installed hooks stop waiting after about two seconds. Claude can continue, but the timeline may have a gap. Run `midnight report-bug` for recent error categories. Rerun `midnight install` to refresh older hook commands.
+
+**What does rewind change?** It previews files to restore, remove and keep from the selected step onward. Confirm to apply. Use `midnight undo` to preview and reverse the latest rewind. Stop the agent and save your work first. An edit you make during a shell command can be attributed to the agent.
+
+**Can I undo an email or database update?** Rewind only handles project files. Blame can reach any database your test command uses.
+
+**What should I exclude?** Put private paths such as `secrets/` in `.midnightignore` before recording. [Privacy guide](docs/privacy.md)
+
+**Why does the price differ from my bill?** Prices are estimates and exclude subagents.
+
+**How do I get help?** Review `midnight report-bug` and include its JSON with a [bug report](https://github.com/xingexu/midnight/issues/new?template=bug.md).
 
 ## want to help?
 

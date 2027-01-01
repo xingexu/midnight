@@ -5,12 +5,13 @@ import argparse
 import contextlib
 import json
 import os
+import signal
+import sqlite3
 import sys
 import time
-import traceback
 from pathlib import Path
 
-from . import __version__, install, store, usage
+from . import __version__, diagnostics, install, store, usage
 from .snapshots import SnapshotError, data_dir, find_root
 
 COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
@@ -30,18 +31,38 @@ def dollars(value: float | None) -> str:
     return "" if value is None else f"${value:.2f}" if value >= 0.1 else f"${value:.3f}"
 
 
+def deadline(signum, frame):
+    raise TimeoutError("Recording deadline exceeded")
+
+
 def hook() -> int:
-    """Called by Claude Code. Only emit JSON when the user has queued a redirect."""
+    """Fail open before Claude's outer timeout, even on a stalled Git or lock."""
+    previous = signal.signal(signal.SIGALRM, deadline)
+    signal.setitimer(signal.ITIMER_REAL, 2)
     try:
         from .recorder import record
         response = record(json.load(sys.stdin))
         if response:
             print(json.dumps(response))
+        return 0
+    except TimeoutError:
+        category = "timeout"
+    except sqlite3.Error:
+        category = "database"
+    except SnapshotError:
+        category = "snapshot"
+    except (ValueError, KeyError, TypeError):
+        category = "input"
     except BaseException:
-        with contextlib.suppress(Exception):
-            data_dir().mkdir(parents=True, exist_ok=True, mode=0o700)
-            with open(data_dir() / "errors.log", "a") as log:
-                log.write(time.strftime("%F %T ") + traceback.format_exc() + "\n")
+        category = "internal"
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+    with contextlib.suppress(OSError):
+        data_dir().mkdir(parents=True, exist_ok=True, mode=0o700)
+        flags = os.O_APPEND | os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        with os.fdopen(os.open(data_dir() / "errors.log", flags, 0o600), "a") as log:
+            log.write(time.strftime("%F %T ") + category + "\n")
     return 0
 
 
@@ -178,8 +199,17 @@ def cmd_undo(args) -> int:
 
 
 def cmd_forget(args) -> int:
-    from .rewind import forget
-    forget(args.session)
+    from .rewind import forget, forget_all
+    if bool(args.session) == args.all:
+        raise RuntimeError("Specify one session ID or --all.")
+    if args.all:
+        print(f"Delete ALL sessions, snapshots, test history and error logs in {data_dir()}.")
+        if not args.yes and (not sys.stdin.isatty() or input("Type DELETE to confirm: ") != "DELETE"):
+            print("Nothing deleted. For unattended deletion use --all --yes.")
+            return 1
+        forget_all()
+    else:
+        forget(args.session)
     print("Forgotten.")
     return 0
 
@@ -239,7 +269,12 @@ def parser() -> argparse.ArgumentParser:
     back.add_argument("step", type=int)
     back.add_argument("--yes", action="store_true", help="do not ask first")
     add("undo", cmd_undo, "undo the last rewind").add_argument("--yes", action="store_true", help="do not ask first")
-    add("forget", cmd_forget, "delete a recorded session", session=False).add_argument("session")
+    add("doctor", diagnostics.doctor, "check prerequisites and Claude Code hooks", session=False)
+    add("report-bug", diagnostics.report_bug, "print local diagnostics for a bug report", session=False)
+    delete = add("forget", cmd_forget, "delete one session or all recorded data", session=False)
+    delete.add_argument("session", nargs="?")
+    delete.add_argument("--all", action="store_true", help="delete recordings for every project")
+    delete.add_argument("--yes", action="store_true", help="skip confirmation for --all")
     return top
 
 
@@ -250,7 +285,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     try:
         return args.run(args)
-    except (LookupError, RuntimeError, SnapshotError) as error:
+    except (LookupError, RuntimeError, OSError, sqlite3.Error) as error:
         print(f"midnight: {error}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:

@@ -49,6 +49,13 @@ def run_tests(snaps: Snapshots, tree: str, command: str, timeout: float) -> tupl
             folders[:] = [n for n in folders if n not in BORROWED and not n.startswith(".")]
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         env.update(PYTHONDONTWRITEBYTECODE="1", CI="1")
+        # Editable installs in the borrowed venv point back at today's checkout.
+        # Put historical src-layout imports ahead of that checkout.
+        if (folder / "pyproject.toml").is_file() and (folder / "src").is_dir():
+            paths = [str(folder / "src")]
+            if env.get("PYTHONPATH"):
+                paths.append(env["PYTHONPATH"])
+            env["PYTHONPATH"] = os.pathsep.join(paths)
         began = time.monotonic()
         process = subprocess.Popen(command, shell=True, cwd=folder, env=env, stdin=subprocess.DEVNULL,
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
