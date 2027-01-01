@@ -99,6 +99,8 @@ keep the terminal running. ctrl+c closes the session. use the link from that ter
 
 run `midnight open` and pick an open session by project and session id. the cards refresh every three seconds and show running tools and recent activity. an open session can be idle.
 
+After **Find the step** confirms a regression, click **Draft a fix**. Review the test command, failure output and diff excerpt. **Add to draft** appends the text to the selected session without sending it. **Copy prompt** also works for ended sessions and the demo. Check excerpts for sensitive content before sharing.
+
 type a new direction and click **Queue redirect**. you can cancel it until the next main-agent hook picks it up.
 
 - before a tool starts, midnight blocks that call and gives claude your instruction.

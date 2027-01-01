@@ -33,7 +33,14 @@ h1 i{width:16px;height:16px;border-radius:50%;box-shadow:inset -5px -2px 0 0 var
 #agents .busy{color:var(--good)}
 #steer{background:var(--panel);padding:12px 20px;border-block:1px solid var(--line)}
 #redirect{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-#redirect input{flex:1 1 240px}
+textarea{background:var(--panel);color:var(--ink);font:inherit;border:1px solid var(--line);border-radius:6px;padding:7px 10px;resize:vertical}
+#instruction{flex:1 1 240px;min-width:0;max-width:100%}
+#verdict button{margin-left:8px}
+#repair{width:min(690px,94vw)}
+#repair textarea{width:100%;height:38vh;font:14px/1.5 var(--mono);margin-top:12px}
+#repair footer{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px}
+#repairStatus{margin-right:auto;align-self:center}
+#repairStatus.bad{color:var(--bad)}
 #target{font-weight:600;overflow-wrap:anywhere}
 #receipt,#error{overflow-wrap:anywhere}
 #livePanel{max-height:27vh;overflow:auto;margin-top:8px}
@@ -48,6 +55,7 @@ h1 i{width:16px;height:16px;border-radius:50%;box-shadow:inset -5px -2px 0 0 var
 #permissions button{margin-right:8px}
 #stopTurn{color:var(--bad)}
 #receipt button{margin-left:10px}
+#receipt pre{max-height:16vh;overflow:auto;margin-top:6px;color:var(--ink)}
 #connection:empty,#error:empty{display:none}
 #connection,#error{color:var(--bad)}
 #list .agent{font:11px var(--mono);color:var(--you);margin-right:6px}
@@ -157,7 +165,7 @@ body.demo{
 <section id="steer">
   <form id="redirect">
     <label id="target" for="instruction"></label>
-    <input type="text" id="instruction" maxlength="2000" required autocomplete="off" placeholder="Give the main agent a new direction…">
+    <textarea rows="1" id="instruction" maxlength="2000" required autocomplete="off" placeholder="Give the main agent a new direction…"></textarea>
     <button class="main" id="send">Queue redirect</button>
     <button type="button" id="stopTurn" hidden>Stop turn</button>
   </form>
@@ -201,6 +209,18 @@ body.demo{
 </main>
 </div>
 <dialog id="ask"></dialog>
+<dialog id="repair" aria-labelledby="repairTitle">
+  <h2 id="repairTitle">Draft a fix</h2>
+  <p class="meta" id="repairTarget"></p>
+  <p class="meta">Review the excerpts for sensitive data before copying or sending.</p>
+  <textarea id="repairText" aria-label="Repair prompt" spellcheck="false"></textarea>
+  <footer>
+    <span id="repairStatus" role="status"></span>
+    <button id="closeRepair">Close</button>
+    <button id="copyRepair">Copy prompt</button>
+    <button class="main" id="useRepair">Add to draft</button>
+  </footer>
+</dialog>
 <script>
 "use strict";
 const $=id=>document.getElementById(id), key=location.hash.slice(1);
@@ -434,13 +454,15 @@ function renderRedirect(){
   const receipt=$("receipt");
   if(!r){receipt.textContent=hint;return}
   const state={queued:"Queued for "+$("target").textContent,sent:"Sent to hook",expired:"Expired at session end"};
-  receipt.replaceChildren(state[r.status]+" · "+new Date(r.updated_at*1000).toLocaleTimeString()+" · "+r.message);
+  receipt.replaceChildren(state[r.status]+" · "+new Date(r.updated_at*1000).toLocaleTimeString());
   if(pending){
     const cancel=el("button","","Cancel redirect");
     cancel.disabled=sending;
     cancel.onclick=()=>sendRedirect({cancel:r.ticket});
     receipt.append(cancel);
-  }else if(!data.ended_at)receipt.append(el("div","",hint));
+  }
+  receipt.append(el("pre","",r.message));
+  if(!pending&&!data.ended_at)receipt.append(el("div","",hint));
 }
 
 async function sendRedirect(body){
@@ -460,7 +482,7 @@ async function sendRedirect(body){
     }
     if(body.message){
       drafts.delete(id);
-      if(data?.id===id)$("instruction").value="";
+      if(data?.id===id){$("instruction").value="";resizeDraft()}
     }
     if($("session").value===id)await load(id,undefined,true);
   }catch(e){$("error").textContent=e.message}
@@ -483,7 +505,7 @@ async function selectSession(id){
 }
 
 async function refresh(){
-  if(refreshing||document.hidden||$("ask").open||$("session").disabled||sending)return;
+  if(refreshing||document.hidden||$("repair").open||$("ask").open||$("session").disabled||sending)return;
   refreshing=true;
   const mine=turn;
   try{
@@ -519,6 +541,7 @@ async function load(id,seq,poll=false){
     $("demoName").hidden=!fresh.demo;
     $("stepQuery").value="";
     $("instruction").value=drafts.get(id)||"";
+    resizeDraft();
     $("error").textContent="";
     for(const card of $("agents").querySelectorAll("button"))card.setAttribute("aria-pressed",String(card.dataset.id===id));
     say();
@@ -706,34 +729,95 @@ async function preview(what){
   function fail(e){close.textContent="Close";box.replaceChildren(el("h2","","Could not rewind"),el("p","",e.message),el("p","",close))}
   if(!box.open)box.showModal()}
 
+function resizeDraft(){
+  const field=$("instruction");
+  field.rows=Math.min(5,field.value.split("\n").length);
+}
+
+function reviewRepair(id,prompt){
+  if(data?.id!==id||$("session").value!==id)return;
+  const box=$("repair"), text=$("repairText"), status=$("repairStatus");
+  const field=$("instruction"), add=$("useRepair");
+  $("repairTarget").textContent=data.project+" · "+sessionLabel(id);
+  text.value=prompt;
+  const combined=()=>[field.value,text.value.trim()].filter(Boolean).join("\n\n");
+  function update(){
+    add.hidden=!!data.ended_at||$("redirect").hidden;
+    const remaining=field.maxLength-combined().length;
+    add.disabled=sending||remaining<0||!text.value.trim();
+    $("copyRepair").disabled=!text.value.trim();
+    status.classList.toggle("bad",remaining<0&&!add.hidden);
+    status.textContent=add.hidden?"":remaining<0?"Shorten by "+(-remaining)+" characters":remaining+" characters left in draft";
+  }
+  text.oninput=update;
+  update();
+  $("closeRepair").onclick=()=>box.close();
+  $("copyRepair").onclick=async()=>{
+    try{
+      await navigator.clipboard.writeText(text.value);
+      status.textContent="Copied";
+    }catch{
+      text.select();
+      status.textContent="Press Ctrl+C or ⌘C to copy";
+    }
+  };
+  add.onclick=()=>{
+    if(data?.id!==id||$("session").value!==id)return box.close();
+    update();
+    if(add.hidden||add.disabled)return;
+    field.value=combined();
+    drafts.set(id,field.value);
+    resizeDraft();
+    box.close();
+    field.focus();
+    field.setSelectionRange(field.value.length,field.value.length);
+  };
+  box.showModal();
+}
+
 async function find(all){
   const test=$("test").value, id=data.id, lock=v=>{$("find").disabled=$("every").disabled=v};
   lock(true);
   try{
-    await api("blame",{id,test,all}); let s;
-    do{await new Promise(r=>setTimeout(r,300));s=await api("blame");if(data.id===id)say(`Running your tests on past versions… ${Object.keys(s.results).length} done`)}while(s.running);
-    if(data.id!==id||$("session").value!==id)return;
+    const search=await api("blame",{id,test,all}); let s;
+    do{
+      await new Promise(r=>setTimeout(r,300));
+      s=await api("blame");
+      if(data?.id!==id||$("session").value!==id)return;
+      if(s.job!==search.job)return say("Another search replaced this result. Run the test again.");
+      say(`Running your tests on past versions… ${Object.keys(s.results).length} done`);
+    }while(s.running);
     if(s.error)return say(s.error);
     await load(id,s.kind==="broke"?s.step:undefined);
-    if(data.id!==id)return;
+    if(data?.id!==id||$("session").value!==id)return;
     const guilty=data.steps.find(x=>x.seq===s.step);
-    if(s.kind==="broke")say(el("b","",`Step ${s.step} broke your tests.`)," ",label(guilty).slice(0,160));
+    if(s.kind==="broke"){
+      const repair=el("button","","Draft a fix");
+      repair.onclick=()=>reviewRepair(id,s.prompt);
+      say(el("b","",`Step ${s.step} broke your tests.`)," ",label(guilty).slice(0,160),repair);
+    }
     else if(data.demo&&test==="python3 -m unittest -q"&&s.kind==="passing")say(el("strong","passText","All checkout tests pass."));
     else say({passing:"The tests pass on the latest version, so there is nothing to blame.",always_failing:"The tests never passed in this session, so no single step broke them.",
       flaky:`Step ${s.step} looked guilty, but running the tests again gave a different result. They may be flaky.`}[s.kind]);
     if(s.output&&s.kind!=="passing"){const d=el("details","box",el("summary","","Test output"),el("pre","",s.output));$("detail").append(d)}
-  }catch(e){say(e.message)}finally{lock(false)}}
+  }catch(e){if(data?.id===id)say(e.message)}finally{lock(false)}}
 
 $("finder").onsubmit=e=>{e.preventDefault();find(false)}; $("every").onclick=()=>find(true);
 $("stopTurn").onclick=()=>sendRedirect({action:"stop"});
-$("instruction").oninput=e=>drafts.set(data.id,e.target.value);
+$("instruction").oninput=e=>{drafts.set(data.id,e.target.value);resizeDraft()};
+$("instruction").onkeydown=e=>{
+  if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){
+    e.preventDefault();
+    $("redirect").requestSubmit();
+  }
+};
 $("redirect").onsubmit=e=>{
   e.preventDefault();
   const message=$("instruction").value.trim();
   if(message)sendRedirect({message});
 };
 $("session").onchange=e=>selectSession(e.target.value); $("slide").oninput=e=>go(+e.target.value);
-addEventListener("keydown",e=>{if(/INPUT|SELECT|BUTTON|SUMMARY/.test(e.target.tagName)||$("ask").open||!data)return;
+addEventListener("keydown",e=>{if(/INPUT|TEXTAREA|SELECT|BUTTON|SUMMARY/.test(e.target.tagName)||$("ask").open||!data)return;
   if(e.key==="/"&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
     e.preventDefault();
     queryField.focus();

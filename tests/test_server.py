@@ -140,3 +140,21 @@ def test_old_open_session_stays_visible(agent):
     sessions = list_sessions()
     assert len(sessions) == 101
     assert sessions[-1]["id"] == agent.session
+
+
+def test_repair_prompt_is_redacted_and_not_sent(agent, ask):
+    agent.write("app.py", "password=example_value_only\n" + "x" * 4000)
+    test = "grep -q one app.py || { cat app.py; echo failed; exit 1; }"
+    _, job = ask("/api/blame", {"id": agent.session, "test": test})
+    for _ in range(100):
+        result = ask("/api/blame")[1]
+        if not result["running"]:
+            break
+        time.sleep(0.05)
+    assert job["job"] == result["job"]
+    prompt = result["prompt"]
+    assert "step 1" in prompt and test in prompt and "failed" in prompt
+    assert "+password=[hidden]" in prompt and "example_value_only" not in prompt
+    assert len(prompt) <= 2000
+    assert ask("/api/session?id=session-1")[1]["redirect"] is None
+    assert ask("/api/redirect", {"id": agent.session, "message": prompt})[0] == 200
