@@ -5,6 +5,7 @@ snapshot and command, so asking again is instant.
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import signal
 import subprocess
@@ -125,8 +126,10 @@ def blame(session_id: str, command: str, every: bool = False, timeout: float = 3
                            and row["summary"] == command and row["tree_after"] != points[last][1]), None)
         if checkpoint:
             probe = max((i for i, (_, tree) in enumerate(points) if tree == checkpoint), default=0)
-            if passes(probe):
-                good = probe
+            # An unavailable optional checkpoint must not block the normal search.
+            with contextlib.suppress(CannotRun):
+                if passes(probe):
+                    good = probe
         bad = last
         while bad - good > 1:
             middle = (good + bad) // 2

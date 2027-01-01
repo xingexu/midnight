@@ -106,3 +106,13 @@ def test_initial_failure_still_searches_backwards_after_checkpoint(agent):
     for value in ("bad", "bad again", "good again", "broken", "still broken"):
         agent.write("app.py", value)
     assert blame(agent.session, CHECK).step == 6
+
+
+def test_unavailable_optional_checkpoint_falls_back_to_normal_search(agent):
+    command = "if grep -q unavailable app.py; then exit 125; fi; grep -q one app.py"
+    agent.write("app.py", "unavailable")
+    agent.bash(command, lambda: None)
+    agent.write("app.py", "one again")
+    agent.write("app.py", "one more")
+    agent.write("app.py", "broken")
+    assert blame(agent.session, command).step == 5
