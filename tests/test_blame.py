@@ -98,3 +98,11 @@ def test_successful_test_run_between_two_failures(agent):
     agent.bash(command, lambda: None)
     agent.write("app.py", "second failure")
     assert blame(agent.session, command).step == 4
+
+
+def test_initial_failure_still_searches_backwards_after_checkpoint(agent):
+    agent.write("app.py", "good")
+    agent.bash(CHECK, lambda: None)
+    for value in ("bad", "bad again", "good again", "broken", "still broken"):
+        agent.write("app.py", value)
+    assert blame(agent.session, CHECK).step == 6
