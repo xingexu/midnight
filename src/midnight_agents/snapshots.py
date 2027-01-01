@@ -127,7 +127,10 @@ class Snapshots:
         ignore = self.root / ".midnightignore"
         if ignore.is_symlink() or (ignore.exists() and not ignore.is_file()):
             raise SnapshotError(".midnightignore must be a regular file")
-        lines = ignore.read_text().splitlines() if ignore.exists() else []
+        try:
+            lines = ignore.read_text(encoding="utf-8").splitlines() if ignore.exists() else []
+        except UnicodeDecodeError:
+            raise SnapshotError("Save .midnightignore as UTF-8 before recording") from None
         # Project rules may add exclusions, never opt private files back in.
         rules = [line for line in lines if not line.startswith("!")]
         home = data_dir().resolve()

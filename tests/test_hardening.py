@@ -130,3 +130,10 @@ def test_read_only_parent_stops_rewind_before_deletions(agent):
         assert (agent.root / "new.txt").exists()
     finally:
         folder.chmod(0o755)
+
+
+def test_install_reports_invalid_ignore_encoding(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".midnightignore").write_bytes(b"private/\xff")
+    assert cli.main(["install"]) == 0
+    assert "Save .midnightignore as UTF-8" in capsys.readouterr().err
