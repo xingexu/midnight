@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
+BATCH = 1000  # files staged before progress is saved
 
 # Never copied, even when the project forgets to ignore them.
 EXCLUDES = [
@@ -185,16 +186,26 @@ class Snapshots:
                 except (FileNotFoundError, NotADirectoryError):
                     removed.add(raw)
                     continue
-                if (stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode)) and info.st_size <= MAX_FILE_BYTES:
+                # Git gives up on the whole batch if it cannot read one file.
+                readable = stat.S_ISLNK(info.st_mode) or (
+                    stat.S_ISREG(info.st_mode) and os.access(os.path.join(root, raw), os.R_OK))
+                if readable and info.st_size <= MAX_FILE_BYTES:
                     eligible.add(raw)
                 else:
                     removed.add(raw)
             if removed:
                 self.git("update-index", "--force-remove", "-z", "--stdin", index=index,
                          data=b"\0".join(removed) + b"\0")
-            if eligible:
-                self.git("update-index", "--add", "-z", "--stdin", index=index,
-                         data=b"\0".join(sorted(eligible)) + b"\0")
+            paths = sorted(eligible)
+            for start in range(0, len(paths), BATCH):
+                # --remove: a file may vanish between the check above and here.
+                self.git("update-index", "--add", "--remove", "-z", "--stdin", index=index,
+                         data=b"\0".join(paths[start:start + BATCH]) + b"\0")
+                if start + BATCH < len(paths):
+                    # A hook can run out of time on a large project. The next one carries on from here.
+                    saved = os.path.join(tmp, "saved")
+                    shutil.copyfile(index, saved)
+                    os.replace(saved, cached)
             tree = self.git("write-tree", index=index).decode().strip()
             if os.path.exists(index):
                 os.replace(index, cached)

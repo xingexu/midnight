@@ -69,6 +69,9 @@ CREATE TABLE IF NOT EXISTS test_runs (
 );
 """
 
+# Raise this when blame starts running tests differently, so old results are not reused.
+TEST_RUNNER = 1
+
 # Steps are numbered when they finish. Until then they sort last, under a placeholder number.
 UNFINISHED = 1_000_000_000
 NEXT = f"(SELECT COALESCE(MAX(seq), 0) + 1 FROM steps WHERE session_id = ? AND seq < {UNFINISHED})"
@@ -115,6 +118,10 @@ def connect(timeout=20):
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("PRAGMA foreign_keys=ON")
         db.executescript(SCHEMA)
+        if db.execute("PRAGMA user_version").fetchone()[0] < TEST_RUNNER:
+            with db:
+                db.execute("DELETE FROM test_runs")
+                db.execute(f"PRAGMA user_version = {TEST_RUNNER}")
         with db:
             yield db
 

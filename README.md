@@ -44,7 +44,7 @@ midnight install
 midnight doctor
 ```
 
-Installation updates only `.claude/settings.local.json` by default. Keep this file out of commits. Repeat the command after moving your Python environment.
+Installation updates only `.claude/settings.local.json` by default and takes the first snapshot, which can take a while on a large project. Add `.midnightignore` first if you have private folders. Keep this file out of commits. Repeat the command after moving your Python environment.
 
 start a new claude code session and work like you normally do. when something breaks:
 
