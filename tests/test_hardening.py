@@ -115,3 +115,18 @@ def test_install_takes_the_first_snapshot(tmp_path, monkeypatch, capsys):
     (root / ".midnightignore").mkdir()  # A snapshot problem must not undo the install.
     assert cli.main(["install"]) == 0
     assert "Recording is on" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root bypasses directory permissions")
+def test_read_only_parent_stops_rewind_before_deletions(agent):
+    agent.write("new.txt", "keep until rewind succeeds")
+    agent.bash("swap", lambda: swap_for_folder(agent))
+    folder = agent.root / "app.py"
+    (folder / "empty").mkdir()
+    folder.chmod(0o555)
+    try:
+        with pytest.raises(RuntimeError, match="read-only"):
+            rewind(agent.session, 1, apply=True)
+        assert (agent.root / "new.txt").exists()
+    finally:
+        folder.chmod(0o755)

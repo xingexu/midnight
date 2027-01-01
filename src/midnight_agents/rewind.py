@@ -39,6 +39,8 @@ def can_clear(folder: Path, root: Path, removing: set[str]) -> bool:
     try:
         for current, folders, files in os.walk(folder, onerror=unreadable):
             here = Path(current)
+            if not os.access(here.parent, os.W_OK | os.X_OK):
+                raise RuntimeError(f"Cannot remove {here}: its parent is read-only.")
             links = [name for name in folders if (here / name).is_symlink()]
             if any(str((here / name).relative_to(root)) not in removing for name in files + links):
                 return False
@@ -137,12 +139,17 @@ def rewind(session_id: str, seq: int, apply: bool, expect_head: str | None = Non
             for path in result.restore:  # Check before changing anything.
                 if not any(str(parent) in places for parent in Path(path).parents):
                     inside(root, path)
+            for place in places.values():
+                if not os.access(place.parent, os.W_OK | os.X_OK):
+                    raise RuntimeError(f"Cannot remove {place}: its parent is read-only.")
             for path in result.remove:
                 places[path].unlink(missing_ok=True)
                 parent = places[path].parent
-                while parent != root and not any(parent.iterdir()):
-                    parent.rmdir()
-                    parent = parent.parent
+                # Empty ancestor cleanup is optional and may hit a read-only parent.
+                with contextlib.suppress(OSError):
+                    while parent != root:
+                        parent.rmdir()
+                        parent = parent.parent
             for path in result.restore:
                 places[path] = inside(root, path)
                 write(snaps, places[path], then[path])
