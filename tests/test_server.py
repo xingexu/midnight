@@ -178,3 +178,17 @@ def test_compare_snapshots_in_both_directions(agent, ask):
     agent.begin("Write", file_path="app.py")
     assert ask(url + "&from=0&to=4")[0] == 409
     assert agent.read("my notes.txt") == "mine\n"
+
+
+def test_compare_file_replaced_by_folder_excludes_children(agent, ask):
+    def replace():
+        (agent.root / "app.py").unlink()
+        agent.save("app.py/child", "nested\n")
+
+    agent.bash("replace", replace)
+    for start, end, expected in [(0, 1, "-one"), (1, 0, "+one")]:
+        url = f"/api/compare?id=session-1&from={start}&to={end}&path=app.py"
+        status, result = ask(url)
+        assert status == 200 and len(result["files"]) == 2
+        assert expected in result["diff"]
+        assert "child" not in result["diff"]

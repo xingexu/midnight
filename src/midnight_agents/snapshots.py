@@ -263,7 +263,8 @@ class Snapshots:
     def diff(self, before: str, after: str, path: str | None = None) -> str:
         args = ["diff-tree", "-r", "-p", "--no-renames", "--no-ext-diff", "--no-textconv", before, after]
         if path:
-            args += ["--", f":(literal){path}"]
+            # A literal path still matches descendants after a file/folder swap.
+            args += ["--", f":(literal){path}", f":(exclude,literal){path}/"]
         return self.git(*args).decode(errors="replace")
 
     def export(self, tree: str, folder: Path) -> None:
