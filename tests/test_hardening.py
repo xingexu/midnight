@@ -118,15 +118,21 @@ def test_install_takes_the_first_snapshot(tmp_path, monkeypatch, capsys):
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root bypasses directory permissions")
-def test_read_only_parent_stops_rewind_before_deletions(agent):
+@pytest.mark.parametrize("personal", [True, False])
+def test_read_only_parent_preserved_during_unrelated_rewind(agent, personal):
     agent.write("new.txt", "keep until rewind succeeds")
     agent.bash("swap", lambda: swap_for_folder(agent))
     folder = agent.root / "app.py"
     (folder / "empty").mkdir()
+    if personal:
+        agent.save("app.py/empty/notes.txt", "mine")
     folder.chmod(0o555)
     try:
-        with pytest.raises(RuntimeError, match="read-only"):
-            rewind(agent.session, 1, apply=True)
+        assert "app.py" in rewind(agent.session, 1, apply=True).keep
+        assert not (agent.root / "new.txt").exists()
+        if personal:
+            assert agent.read("app.py/empty/notes.txt") == "mine"
+        rewind(agent.session, last_rewind(agent.session), apply=True)
         assert (agent.root / "new.txt").exists()
     finally:
         folder.chmod(0o755)

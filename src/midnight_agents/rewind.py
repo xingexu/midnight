@@ -40,7 +40,7 @@ def can_clear(folder: Path, root: Path, removing: set[str]) -> bool:
         for current, folders, files in os.walk(folder, onerror=unreadable):
             here = Path(current)
             if not os.access(here.parent, os.W_OK | os.X_OK):
-                raise RuntimeError(f"Cannot remove {here}: its parent is read-only.")
+                return False
             links = [name for name in folders if (here / name).is_symlink()]
             if any(str((here / name).relative_to(root)) not in removing for name in files + links):
                 return False
